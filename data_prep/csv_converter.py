@@ -8,7 +8,11 @@ from pandas.testing import assert_frame_equal
 
 start = time.perf_counter()
 
-# Published source catalogue; no local 50 MB input file is required.
+DATA_DIR = Path(__file__).resolve().parent
+MEMBERS_PATH = DATA_DIR / "cluster_members.vot"
+OUTPUT_PATH = DATA_DIR / "gaia_dr3_cluster.csv"
+
+# Published source catalogue Li et al
 SOURCE_URL = (
     "https://content.cld.iop.org/journals/1538-3881/170/5/288/"
     "revision1/ajae0cb6t4_mrt.txt"
@@ -106,7 +110,7 @@ if members["source_id"].duplicated().any():
 
 # 3. In ein Gaia-kompatibles VOTable-Format konvertieren
 Table.from_pandas(members).write(
-    "cluster_members.vot",
+    MEMBERS_PATH,
     format="votable",
     overwrite=True
 )
@@ -198,7 +202,7 @@ LEFT OUTER JOIN gaiadr3.astrophysical_parameters AS ap
 # Execute anonymously: no ESA login required
 job = Gaia.launch_job_async(
     query,
-    upload_resource="cluster_members.vot",
+    upload_resource=str(MEMBERS_PATH),
     upload_table_name="members",
     verbose=True
 )
@@ -243,7 +247,7 @@ data[float_columns] = data[float_columns].astype("float64")
 complete_data = data.dropna(axis=0, how="any").copy()
 
 complete_data.to_csv(
-    "gaia_dr3_cluster.csv",
+    OUTPUT_PATH,
     index=False,
     float_format="%.17g"
 )
@@ -265,8 +269,8 @@ print(summary)
 
 
 # Compare the newly generated CSV with the original reference file.
-reference_path = Path("gaia_dr3_cluster_copy.csv")
-new_path = Path("gaia_dr3_cluster.csv")
+reference_path = DATA_DIR / "gaia_dr3_cluster_copy.csv"
+new_path = OUTPUT_PATH
 
 if not reference_path.exists():
     print(f"Comparison skipped: {reference_path} was not found.")
