@@ -47,7 +47,7 @@ df = df[df["Pmemb"] >= 0.90]
 clusters = [
     "Melotte_20",
     "Melotte_22",
-    "Melotte_25",
+    # "Melotte_25",
     "NGC_2516",
     "NGC_2632",
     "NGC_2682",
@@ -83,7 +83,11 @@ df = df[[ "Cluster", "GaiaDR3", "Pmemb" ]]
 # convert membershpi table to VOTable format for Gaia query
 
 from astropy.table import Table
-from astroquery.gaia import Gaia
+from astroquery.utils.tap.core import TapPlus
+
+# ESA's archive (gea.esac.esa.int) is unreachable (TimeoutError), so query the
+# full Gaia DR3 mirror at ARI Heidelberg instead (same tables and columns).
+Gaia = TapPlus(url="https://gaia.ari.uni-heidelberg.de/tap")
 
 # 1. Prepare the membership table directly in memory; no intermediate CSV is needed.
 members = df.copy()
@@ -146,6 +150,11 @@ SELECT
     -- Astrometry
     g.parallax,
     g.parallax_error,
+    -- Inputs for the parallax zero-point correction (dropped after use)
+    g.nu_eff_used_in_astrometry,
+    g.pseudocolour,
+    g.ecl_lat,
+    g.astrometric_params_solved,
     g.pmra,
     g.pmra_error,
     g.pmdec,
@@ -234,6 +243,26 @@ data = results.to_pandas()
 float_columns = data.select_dtypes(include=["floating"]).columns
 data[float_columns] = data[float_columns].astype("float64")
 
+# Gaia DR3 parallax zero-point correction (Lindegren et al. 2021, A&A 649, A4)
+# computed per star with the official package: pip install gaiadr3-zeropoint
+# Only 5p (31) and 6p (95) astrometric solutions have a parallax.
+from zero_point import zpt
+
+zpt.load_tables()
+zp_columns = [
+    "phot_g_mean_mag",
+    "nu_eff_used_in_astrometry",
+    "pseudocolour",
+    "ecl_lat",
+    "astrometric_params_solved",
+]
+has_parallax = data["astrometric_params_solved"].isin([31, 95])
+zero_point = zpt.get_zpt(
+    *(data.loc[has_parallax, col].to_numpy(dtype="float64") for col in zp_columns)
+)
+data.loc[has_parallax, "parallax"] -= zero_point  # corrected = catalogue - zero point
+data = data.drop(columns=zp_columns[1:])  # keep the CSV columns unchanged
+
 
 
 
@@ -269,7 +298,7 @@ print(summary)
 
 
 # Compare the newly generated CSV with the original reference file.
-reference_path = DATA_DIR / "gaia_dr3_cluster_copy.csv"
+reference_path = DATA_DIR / "gaia_dr3_cluster_original.csv"
 new_path = OUTPUT_PATH
 
 if not reference_path.exists():
