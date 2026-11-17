@@ -1,0 +1,24 @@
+name: hierarchical-modeling-gaia-dr3
+
+channels:
+  - conda-forge
+  - nodefaults
+
+dependencies:
+  # The notebooks were last recorded with Python 3.14.7.
+  - python=3.14
+
+  # Runtime libraries imported by the scripts and notebooks.
+  - arviz
+  - astropy
+  - astroquery
+  - corner
+  - matplotlib
+  - numpy
+  - pandas
+  - scipy
+  - zeus-mcmc
+
+  # Notebook execution.
+  - ipykernel
+  - jupyterlab
