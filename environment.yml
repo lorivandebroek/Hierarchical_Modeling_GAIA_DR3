@@ -19,6 +19,11 @@ dependencies:
   - scipy
   - zeus-mcmc
 
+  # Gaia DR3 parallax zero-point correction (pip-only, used in data_prep/csv_converter.py).
+  - pip
+  - pip:
+      - gaiadr3-zeropoint==0.1.0
+
   # Notebook execution.
   - ipykernel
   - jupyterlab
