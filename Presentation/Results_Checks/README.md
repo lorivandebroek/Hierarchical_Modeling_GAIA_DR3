@@ -39,12 +39,13 @@ scale on which the population acts (log₁₀ depth, ln dispersion, metallicity)
 estimate is a weighted average with weight λ = r² / (1 + r²) on the population mean (top axis, gold background).
 The Student-t distance model is shown as a separate row for comparison.
 
-**`figures/bayes_factor_rv.png`** shows ln B = ln Z_pooled − ln Z_unpooled for the Radial Velocity Model of
+**`figures/bayes_factor_rv.png`** shows two Bayes factors for the Radial Velocity Model of
 `first_hierarchical_model/radial_velocity`: v_i ~ N(vp_c, s_i² + σ_c²), vp_c ~ U(−50, 50), σ_c ~ LogNormal(μ, τ),
-μ ~ N(0, w), τ ~ U(0.0001, 2). The pooled model shares one (μ, τ); the unpooled model gives every cluster its own
-(μ_c, τ_c) with the same priors, so each σ_c has the same prior in both models and only the sharing differs. Each
-width w (1, 2, 3, 5, 10, 20) has its own nested-sampling runs; the evidences are cached in `.cache/`, pass `--rerun`
-to sample again (12 runs in parallel).
+μ ~ N(0, w), τ ~ U(0.0001, 2). Left: pooled vs unpooled with the same w. The pooled model shares one (μ, τ); the
+unpooled model gives every cluster its own (μ_c, τ_c) with the same priors, so each σ_c has the same prior in both
+models and only the sharing differs. Right: the pooled model with width w against the pooled model with the model's
+width w = 5. Each width (1, 2, 3, 5, 10, 20) has its own nested-sampling runs; the evidences are cached in `.cache/`,
+pass `--rerun` to sample again (12 runs in parallel).
 
 ## Model sources
 

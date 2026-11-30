@@ -9,8 +9,10 @@ For the stars i of cluster c:
     unpooled (I): every cluster has its own (mu_c, tau_c) with the same priors. Each sigma_c then has exactly the same
                   prior as in H before anything is learned; the only difference is that nothing is shared.
 
-ln B = ln Z_H - ln Z_I is computed for several widths w of the mu prior, each with its own nested-sampling runs
-(w = 5 is the NumPyro model, w = 3 the dynesty run in model_comparasion.ipynb).
+Two Bayes factors, for several widths w of the mu prior, each width with its own nested-sampling runs
+(w = 5 is the NumPyro model, w = 3 the dynesty run in model_comparasion.ipynb):
+    left:  ln Z_H(w) - ln Z_I(w)      pooled vs unpooled, both with the same hyperprior width w
+    right: ln Z_H(w) - ln Z_H(5)      pooled with width w vs pooled with the model's width 5
 
     python Presentation/Results_Checks/bayes_factor.py           # uses cached evidences if present
     python Presentation/Results_Checks/bayes_factor.py --rerun   # sample again (12 runs in parallel, ~10 minutes)
@@ -91,27 +93,40 @@ BANDS = [(0, 1, "weak"), (1, 3, "positive"), (3, 5, "strong"), (5, 100, "very st
 SHADES = ["#FFFFFF", "#F1F4F8", "#E3E9F1", "#D3DCE8"]
 
 
-def figure(lnb, err):
-    fig, ax = plt.subplots(figsize=(8.5, 4.6))
-    top = max(lnb + err) + 3
-    for (lo, hi, name), c in zip(BANDS, SHADES):
-        ax.axhspan(lo, hi, color=c, lw=0, zorder=0)
-        ax.axhspan(-hi, -lo, color=c, lw=0, zorder=0)
-        ax.text(1.01, (lo + min(hi, top)) / 2, name, transform=ax.get_yaxis_transform(), va="center", fontsize=9,
-                color=style.SLATE)
+def panel(ax, lnb, err, title, ylabel, reference=None):
     ax.axhline(0, color=style.INK, lw=0.9)
     ax.errorbar(WIDTHS, lnb, yerr=err, fmt="o-", color=style.MODEL_COLOURS["rv"], ms=7, lw=2, capsize=4, zorder=3)
+    if reference is not None:
+        ax.plot([reference], [0.0], marker="D", ms=11, mfc="white", mec=style.GOLD_DARK, mew=2.2, zorder=4)
     for w, b in zip(WIDTHS, lnb):
-        ax.annotate(f"{b:+.1f}", (w, b), xytext=(0, 10), textcoords="offset points", ha="center", fontsize=10,
+        ax.annotate("reference\n(model)" if w == reference else f"{b:+.1f}", (w, b), xytext=(0, 10), textcoords="offset points", ha="center", fontsize=10,
                     color=style.INK)
     ax.set_xscale("log")
     style.plain_log_axis(ax.xaxis)
     ax.set_xticks(WIDTHS, [f"{w:g}" for w in WIDTHS])
     ax.set_xlim(0.8, 25)
-    ax.set_ylim(min(-2.0, min(lnb - err) - 2), top)
-    ax.set_xlabel(r"Width $w$ of the hyperprior  $\mu \sim N(0, w)$   (same in both models)")
-    ax.set_ylabel(r"$\ln B = \ln Z_{\mathrm{pooled}} - \ln Z_{\mathrm{unpooled}}$")
-    fig.tight_layout()
+    ax.set_xlabel(r"Width $w$ of the hyperprior  $\mu \sim N(0, w)$")
+    ax.set_ylabel(ylabel)
+    ax.set_title(title, fontsize=12)
+
+
+def figure(lnb, err, lnb_h, err_h):
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 5.2), sharey=True)
+    top = max(lnb + err) + 3
+    for ax in (left, right):
+        for (lo, hi, name), c in zip(BANDS, SHADES):
+            ax.axhspan(lo, hi, color=c, lw=0, zorder=0)
+            ax.axhspan(-hi, -lo, color=c, lw=0, zorder=0)
+    for lo, hi, name in BANDS:
+        right.text(1.02, (lo + min(hi, top)) / 2, name, transform=right.get_yaxis_transform(), va="center",
+                   fontsize=9, color=style.SLATE)
+    panel(left, lnb, err, "Pooled vs unpooled (same $w$)",
+          r"$\ln B = \ln Z_{\mathrm{pooled}} - \ln Z_{\mathrm{unpooled}}$")
+    panel(right, lnb_h, err_h, "Pooled with $w$ vs pooled with $w = 5$",
+          r"$\ln B = \ln Z_{\mathrm{pooled}}(w) - \ln Z_{\mathrm{pooled}}(5)$", reference=5.0)
+    right.yaxis.set_tick_params(labelleft=True)
+    left.set_ylim(min(-3.0, min(lnb_h - err_h) - 2), top)
+    fig.tight_layout(w_pad=2.5)
     fig.savefig(OUT / "bayes_factor_rv.png")
     plt.close(fig)
 
@@ -136,7 +151,13 @@ def main():
     print("\n  w     ln Z pooled   ln Z unpooled   ln B")
     for w, b, s in zip(WIDTHS, lnb, err):
         print(f"  {w:<4g} {z[f'pooled w={w:g}'][0]:12.2f} {z[f'unpooled w={w:g}'][0]:15.2f}   {b:+6.2f} +/- {s:.2f}")
-    figure(lnb, err)
+    ref = z["pooled w=5"]
+    lnb_h = np.array([z[f"pooled w={w:g}"][0] - ref[0] for w in WIDTHS])
+    err_h = np.array([0.0 if w == 5 else np.hypot(z[f"pooled w={w:g}"][1], ref[1]) for w in WIDTHS])
+    print("\n  w     ln Z pooled(w) - ln Z pooled(5)")
+    for w, b, s in zip(WIDTHS, lnb_h, err_h):
+        print(f"  {w:<4g} {b:+6.2f} +/- {s:.2f}")
+    figure(lnb, err, lnb_h, err_h)
     print(f"\nFigure written to {OUT / 'bayes_factor_rv.png'}")
 
 

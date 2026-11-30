@@ -11,11 +11,12 @@ SLATE = "#3C4E6B"     # secondary text
 HAIR = "#D5DDEA"      # grid lines and connectors
 BLUE = "#1D5F8A"      # pooled (hierarchical) estimates
 GREY = "#6E7B8F"      # unpooled estimates
-GOLD = "#F2B33D"      # population band
-GOLD_DARK = "#C98A0B" # population median
+GOLD = "#F2B33D"      # deck gold: population band, Radial Velocity Model
+GOLD_DARK = "#CC8A0E" # deck gold darkened (same hue): thin lines and text on white
+GOLD_TINT = "#FBE8C5" # deck gold, 30% tint
 
 # one colour per model, used wherever the three models appear together
-MODEL_COLOURS = {"distance": "#1D5F8A", "rv": "#D08C10", "metallicity": "#8C5A9E"}
+MODEL_COLOURS = {"distance": "#1D5F8A", "rv": GOLD, "metallicity": "#8C5A9E"}
 MODEL_NAMES = {"distance": "Distance Model", "rv": "Radial Velocity Model", "metallicity": "Metallicity Model"}
 
 

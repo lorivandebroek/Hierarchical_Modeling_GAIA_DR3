@@ -103,7 +103,7 @@ def pooling_comparison(d, pools):
 
     # background: weight of the population, from white (data decide) to gold (population decides)
     r_grid = np.geomspace(x_lo, x_hi, 600)
-    cmap = LinearSegmentedColormap.from_list("pool", ["#FFFFFF", "#FBEBC6", style.GOLD])
+    cmap = LinearSegmentedColormap.from_list("pool", ["#FFFFFF", style.GOLD_TINT, style.GOLD])
     ax.imshow(lam(r_grid)[None, :], extent=(x_lo, x_hi, -1.0, 3.6), aspect="auto", cmap=cmap, vmin=0, vmax=1,
               alpha=0.75, zorder=0)
     ax.axvline(1.0, color=style.GOLD_DARK, lw=1.2, ls=(0, (4, 3)), zorder=1)
@@ -129,7 +129,8 @@ def pooling_comparison(d, pools):
     ax.set_yticks(ys, [r[1] for r in rows])
     ax.tick_params(axis="y", length=0, labelsize=11.5)
     for tick, (_, _, kw) in zip(ax.get_yticklabels(), rows):
-        tick.set_color(kw.get("color", kw.get("edgecolor")))
+        colour = kw.get("color", kw.get("edgecolor"))
+        tick.set_color(style.GOLD_DARK if colour == style.GOLD else colour)   # gold text is too pale on white
         tick.set_fontweight("bold")
     ax.set_ylim(-1.0, 3.6)
     ax.set_xscale("log")
