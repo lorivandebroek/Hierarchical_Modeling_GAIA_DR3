@@ -9,6 +9,7 @@ slides is produced by the scripts in this folder from `data_prep/gaia_dr3_cluste
 conda env create -f environment.yml        # from the repository root, once
 conda activate hierarchical-modeling-gaia-dr3
 python Presentation/Results_Checks/pooling_figures.py
+python Presentation/Results_Checks/bayes_factor.py      # nested sampling, ~7 min the first time (needs dynesty)
 ```
 
 The first run samples all models (NUTS, 4 chains × 2000 draws, about a minute) and stores the posterior draws in
@@ -21,6 +22,7 @@ The first run samples all models (NUTS, 4 chains × 2000 draws, about a minute) 
 | `models.py` | Data loading, the hierarchical models and their unpooled references (copied from the notebooks), cached fitting, pooling summaries |
 | `style.py` | Plot style matching the slide deck |
 | `pooling_figures.py` | Figures for the pooling results |
+| `bayes_factor.py` | Bayes factor pooled vs unpooled for the Radial Velocity Model, evidences by nested sampling (dynesty) |
 | `figures/` | Generated figures used on the slides |
 
 ## Figures
@@ -36,6 +38,13 @@ r = σ_c / τ: the uncertainty of its own (unpooled) estimate relative to the sp
 scale on which the population acts (log₁₀ depth, ln dispersion, metallicity). For a normal hierarchy the pooled
 estimate is a weighted average with weight λ = r² / (1 + r²) on the population mean (top axis, gold background).
 The Student-t distance model is shown as a separate row for comparison.
+
+**`figures/bayes_factor_rv.png`** shows ln B = ln Z_pooled − ln Z_unpooled for the Radial Velocity Model of
+`first_hierarchical_model/radial_velocity`: v_i ~ N(vp_c, s_i² + σ_c²), vp_c ~ U(−50, 50), σ_c ~ LogNormal(μ, τ),
+μ ~ N(0, w), τ ~ U(0.0001, 2). The pooled model shares one (μ, τ); the unpooled model gives every cluster its own
+(μ_c, τ_c) with the same priors, so each σ_c has the same prior in both models and only the sharing differs. Each
+width w (1, 2, 3, 5, 10, 20) has its own nested-sampling runs; the evidences are cached in `.cache/`, pass `--rerun`
+to sample again (12 runs in parallel).
 
 ## Model sources
 

@@ -146,7 +146,7 @@ def pooling_comparison(d, pools):
     lam_ticks = [0.0001, 0.01, 0.1, 0.5, 0.9, 0.99]
     top.set_xticks([np.sqrt(l / (1 - l)) for l in lam_ticks], [f"{l:g}" for l in lam_ticks])
     top.xaxis.set_minor_locator(NullLocator())
-    top.set_xlabel(r"Weight given to the population   $\lambda$", labelpad=8)
+    top.set_xlabel(r"Weight given to the population   $\lambda = (\sigma_c/\tau)^2 \,/\, [\,1 + (\sigma_c/\tau)^2\,]$", labelpad=8)
     for side in ("left", "right", "bottom"):
         top.spines[side].set_visible(False)
 
