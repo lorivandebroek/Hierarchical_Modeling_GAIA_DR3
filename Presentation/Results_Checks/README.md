@@ -47,6 +47,10 @@ models and only the sharing differs. Right: the pooled model with width w agains
 width w = 5. Each width (1, 2, 3, 5, 10, 20) has its own nested-sampling runs; the evidences are cached in `.cache/`,
 pass `--rerun` to sample again (12 runs in parallel).
 
+**`figures/bayes_factor_rv_evidence.png`** shows the same ln B (left) next to the two log evidences themselves
+(right): both shrink as w grows, the pooled one by about ln 2 per doubling of w (one shared μ) and the unpooled one by
+about 9 ln 2 (nine μ_c). Their gap is ln B, which is why ln B grows although both evidences get smaller.
+
 ## Model sources
 
 - Distance: `distance_model/distance_model.ipynb` (Gaussian and Student-t, pooled and unpooled)

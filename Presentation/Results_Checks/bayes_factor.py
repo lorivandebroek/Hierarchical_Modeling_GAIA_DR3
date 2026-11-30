@@ -13,6 +13,8 @@ Two Bayes factors, for several widths w of the mu prior, each width with its own
 (w = 5 is the NumPyro model, w = 3 the dynesty run in model_comparasion.ipynb):
     left:  ln Z_H(w) - ln Z_I(w)      pooled vs unpooled, both with the same hyperprior width w
     right: ln Z_H(w) - ln Z_H(5)      pooled with width w vs pooled with the model's width 5
+A second figure (bayes_factor_rv_evidence.png) shows the left panel next to the log evidences ln Z_H(w) and ln Z_I(w)
+themselves: both shrink with w, the unpooled one about nine times faster, and their gap is ln B.
 
     python Presentation/Results_Checks/bayes_factor.py           # uses cached evidences if present
     python Presentation/Results_Checks/bayes_factor.py --rerun   # sample again (12 runs in parallel, ~10 minutes)
@@ -93,14 +95,27 @@ BANDS = [(0, 1, "weak"), (1, 3, "positive"), (3, 5, "strong"), (5, 100, "very st
 SHADES = ["#FFFFFF", "#F1F4F8", "#E3E9F1", "#D3DCE8"]
 
 
-def panel(ax, lnb, err, title, ylabel, reference=None):
+def kass_raftery(ax, top, labels=True):
+    """Grey evidence bands of Kass & Raftery (1995) on the ln B scale, labelled on the right of the axes."""
+    for (lo, hi, name), c in zip(BANDS, SHADES):
+        ax.axhspan(lo, hi, color=c, lw=0, zorder=0)
+        ax.axhspan(-hi, -lo, color=c, lw=0, zorder=0)
+        if labels:
+            ax.text(1.02, (lo + min(hi, top)) / 2, name, transform=ax.get_yaxis_transform(), va="center",
+                    fontsize=9, color=style.SLATE)
+    if labels:
+        ax.text(1.02, 1.0, "Kass–Raftery\nscale", transform=ax.transAxes, va="top", fontsize=8, style="italic",
+                color=style.GREY)
+
+
+def panel(ax, lnb, title, ylabel, reference=None):
     ax.axhline(0, color=style.INK, lw=0.9)
-    ax.errorbar(WIDTHS, lnb, yerr=err, fmt="o-", color=style.MODEL_COLOURS["rv"], ms=7, lw=2, capsize=4, zorder=3)
+    ax.plot(WIDTHS, lnb, "o-", color=style.MODEL_COLOURS["rv"], ms=7, lw=2, zorder=3)
     if reference is not None:
         ax.plot([reference], [0.0], marker="D", ms=11, mfc="white", mec=style.GOLD_DARK, mew=2.2, zorder=4)
     for w, b in zip(WIDTHS, lnb):
-        ax.annotate("reference\n(model)" if w == reference else f"{b:+.1f}", (w, b), xytext=(0, 10), textcoords="offset points", ha="center", fontsize=10,
-                    color=style.INK)
+        ax.annotate("reference\n(model)" if w == reference else f"{b:+.1f}", (w, b), xytext=(0, 10),
+                    textcoords="offset points", ha="center", fontsize=10, color=style.INK)
     ax.set_xscale("log")
     style.plain_log_axis(ax.xaxis)
     ax.set_xticks(WIDTHS, [f"{w:g}" for w in WIDTHS])
@@ -110,24 +125,59 @@ def panel(ax, lnb, err, title, ylabel, reference=None):
     ax.set_title(title, fontsize=12)
 
 
-def figure(lnb, err, lnb_h, err_h):
+def figure(lnb, lnb_h):
     fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 5.2), sharey=True)
-    top = max(lnb + err) + 3
-    for ax in (left, right):
-        for (lo, hi, name), c in zip(BANDS, SHADES):
-            ax.axhspan(lo, hi, color=c, lw=0, zorder=0)
-            ax.axhspan(-hi, -lo, color=c, lw=0, zorder=0)
-    for lo, hi, name in BANDS:
-        right.text(1.02, (lo + min(hi, top)) / 2, name, transform=right.get_yaxis_transform(), va="center",
-                   fontsize=9, color=style.SLATE)
-    panel(left, lnb, err, "Pooled vs unpooled (same $w$)",
+    top = max(lnb) + 3
+    kass_raftery(left, top, labels=False)
+    kass_raftery(right, top)
+    panel(left, lnb, "Pooled vs unpooled (same $w$)",
           r"$\ln B = \ln Z_{\mathrm{pooled}} - \ln Z_{\mathrm{unpooled}}$")
-    panel(right, lnb_h, err_h, "Pooled with $w$ vs pooled with $w = 5$",
+    panel(right, lnb_h, "Pooled with $w$ vs pooled with $w = 5$",
           r"$\ln B = \ln Z_{\mathrm{pooled}}(w) - \ln Z_{\mathrm{pooled}}(5)$", reference=5.0)
     right.yaxis.set_tick_params(labelleft=True)
-    left.set_ylim(min(-3.0, min(lnb_h - err_h) - 2), top)
+    left.set_ylim(min(-3.0, min(lnb_h) - 2), top)
     fig.tight_layout(w_pad=2.5)
     fig.savefig(OUT / "bayes_factor_rv.png")
+    plt.close(fig)
+
+
+def figure_evidence(lnb, lz_p, lz_u):
+    """Left: ln B pooled vs unpooled. Right: the two log evidences; the gold gap between them is ln B."""
+    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 5.2))
+    top = max(lnb) + 3
+    kass_raftery(left, top)
+    panel(left, lnb, "Pooled vs unpooled (same $w$)",
+          r"$\ln B = \ln Z_{\mathrm{pooled}} - \ln Z_{\mathrm{unpooled}}$")
+    left.set_ylim(-3.0, top)
+
+    k5, k20 = WIDTHS.index(5.0), WIDTHS.index(20.0)
+    per_doubling = lambda lz: (lz[k20] - lz[k5]) / np.log2(20 / 5)      # noqa: E731
+    right.fill_between(WIDTHS, lz_u, lz_p, color=style.GOLD, alpha=0.35, lw=0, zorder=1,
+                       label=r"gap $= \ln B$")
+    right.plot(WIDTHS, lz_p, "o-", color=style.DECK_BLUE, ms=7, lw=2, zorder=3,
+               label=f"Pooled: one shared $\\mu$  ({per_doubling(lz_p):+.1f} per doubling of $w$)")
+    right.plot(WIDTHS, lz_u, "o-", color=style.GREY, mfc="white", mew=1.8, ms=7, lw=2, zorder=3,
+               label=f"Unpooled: nine $\\mu_c$  ({per_doubling(lz_u):+.1f} per doubling of $w$)")
+    for k in (0, len(WIDTHS) - 1):
+        w = WIDTHS[k] * (1.09 if k == 0 else 0.92)
+        right.annotate("", xy=(w, lz_u[k]), xytext=(w, lz_p[k]),
+                       arrowprops=dict(arrowstyle="<->", color=style.INK, lw=1.1, shrinkA=0, shrinkB=0))
+        right.text(w * (1.07 if k == 0 else 0.93), (lz_p[k] + lz_u[k]) / 2, f"ln B = {lz_p[k] - lz_u[k]:+.1f}",
+                   ha="left" if k == 0 else "right", va="center", fontsize=10, color=style.INK)
+    right.set_xscale("log")
+    style.plain_log_axis(right.xaxis)
+    right.set_xticks(WIDTHS, [f"{w:g}" for w in WIDTHS])
+    right.set_xlim(0.8, 25)
+    right.set_ylim(min(lz_u) - 7, max(lz_p) + 3)
+    right.grid(axis="y", color=style.HAIR, lw=0.7)
+    right.set_axisbelow(True)
+    right.set_xlabel(r"Width $w$ of the hyperprior  $\mu \sim N(0, w)$")
+    right.set_ylabel(r"Log evidence  $\ln Z$")
+    right.set_title("Both evidences shrink, at different rates", fontsize=12)
+    handles, labels = right.get_legend_handles_labels()
+    right.legend(handles[1:] + handles[:1], labels[1:] + labels[:1], loc="lower left", fontsize=9.5)
+    fig.tight_layout(w_pad=3.0)
+    fig.savefig(OUT / "bayes_factor_rv_evidence.png")
     plt.close(fig)
 
 
@@ -157,8 +207,11 @@ def main():
     print("\n  w     ln Z pooled(w) - ln Z pooled(5)")
     for w, b, s in zip(WIDTHS, lnb_h, err_h):
         print(f"  {w:<4g} {b:+6.2f} +/- {s:.2f}")
-    figure(lnb, err, lnb_h, err_h)
-    print(f"\nFigure written to {OUT / 'bayes_factor_rv.png'}")
+    figure(lnb, lnb_h)
+    lz_p = np.array([z[f"pooled w={w:g}"][0] for w in WIDTHS])
+    lz_u = np.array([z[f"unpooled w={w:g}"][0] for w in WIDTHS])
+    figure_evidence(lnb, lz_p, lz_u)
+    print(f"\nFigures written to {OUT / 'bayes_factor_rv.png'} and {OUT / 'bayes_factor_rv_evidence.png'}")
 
 
 if __name__ == "__main__":
