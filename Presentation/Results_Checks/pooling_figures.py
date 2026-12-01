@@ -85,7 +85,7 @@ def lam(r):
     return r**2 / (1 + r**2)
 
 
-def pooling_comparison(d, pools):
+def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None):
     """One row per model, one dot per cluster. A cluster's position is r = sigma_c / tau: how uncertain its own
     estimate is (unpooled fit) relative to the spread between clusters. The background shows the weight the
     hierarchical model then gives to the population, lambda = r^2 / (1 + r^2) (exact for a normal hierarchy)."""
@@ -99,7 +99,7 @@ def pooling_comparison(d, pools):
     ys = [3.0, 2.0, 1.0, -0.35]           # gap separates the Student-t row from the Gaussian models
     x_lo, x_hi = 0.008, 15.0
 
-    fig, ax = plt.subplots(figsize=(11.5, 4.9))
+    fig, ax = plt.subplots(figsize=figsize)
 
     # background: weight of the population, from white (data decide) to gold (population decides)
     r_grid = np.geomspace(x_lo, x_hi, 600)
@@ -107,7 +107,7 @@ def pooling_comparison(d, pools):
     ax.imshow(lam(r_grid)[None, :], extent=(x_lo, x_hi, -1.0, 3.6), aspect="auto", cmap=cmap, vmin=0, vmax=1,
               alpha=0.75, zorder=0)
     ax.axvline(1.0, color=style.GOLD_DARK, lw=1.2, ls=(0, (4, 3)), zorder=1)
-    ax.text(1.08, 0.33, "equal weight", color=style.GOLD_DARK, fontsize=9.5, va="center")
+    ax.text(0.92, 0.33, "equal weight", color=style.GOLD_DARK, fontsize=9.5, va="center", ha="right")
     ax.axhline(0.33, color="white", lw=6, zorder=1)
 
     for (key, label, kw), y0 in zip(rows, ys):
@@ -160,7 +160,7 @@ def pooling_comparison(d, pools):
     ax.legend(handles, [f"{n} stars" for n in sizes], loc="upper left", bbox_to_anchor=(1.0, 0.95),
               labelspacing=1.4, borderpad=0.8, handletextpad=0.8)
     fig.tight_layout()
-    fig.savefig(OUT / "pooling_comparison.png")
+    fig.savefig(path or OUT / "pooling_comparison.png")
     plt.close(fig)
 
 

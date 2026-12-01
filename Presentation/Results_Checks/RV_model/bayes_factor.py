@@ -16,23 +16,26 @@ Two Bayes factors, for several widths w of the mu prior, each width with its own
 A second figure (bayes_factor_rv_evidence.png) shows the left panel next to the log evidences ln Z_H(w) and ln Z_I(w)
 themselves: both shrink with w, the unpooled one about nine times faster, and their gap is ln B.
 
-    python Presentation/Results_Checks/bayes_factor.py           # uses cached evidences if present
-    python Presentation/Results_Checks/bayes_factor.py --rerun   # sample again (12 runs in parallel, ~10 minutes)
+    python Presentation/Results_Checks/RV_model/bayes_factor.py           # uses cached evidences if present
+    python Presentation/Results_Checks/RV_model/bayes_factor.py --rerun   # sample again (12 runs in parallel, ~10 minutes)
 """
 
 import argparse
 import json
+import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
 
 import dynesty
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.special import ndtri
 
-import style
-from models import HERE, load_data
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # shared modules in Results_Checks/
+import style  # noqa: E402
+from models import HERE, load_data  # noqa: E402
 
-OUT = HERE / "figures"
+OUT = Path(__file__).resolve().parent / "figures"
 CACHE = HERE / ".cache" / "bayes_factor_rv.json"
 NLIVE = 1500
 WIDTHS = [1.0, 2.0, 3.0, 5.0, 10.0, 20.0]
@@ -141,9 +144,9 @@ def figure(lnb, lnb_h):
     plt.close(fig)
 
 
-def figure_evidence(lnb, lz_p, lz_u):
+def figure_evidence(lnb, lz_p, lz_u, figsize=(11.5, 5.2), path=None):
     """Left: ln B pooled vs unpooled. Right: the two log evidences; the gold gap between them is ln B."""
-    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 5.2))
+    fig, (left, right) = plt.subplots(1, 2, figsize=figsize)
     top = max(lnb) + 3
     kass_raftery(left, top)
     panel(left, lnb, "Pooled vs unpooled (same $w$)",
@@ -177,7 +180,7 @@ def figure_evidence(lnb, lz_p, lz_u):
     handles, labels = right.get_legend_handles_labels()
     right.legend(handles[1:] + handles[:1], labels[1:] + labels[:1], loc="lower left", fontsize=9.5)
     fig.tight_layout(w_pad=3.0)
-    fig.savefig(OUT / "bayes_factor_rv_evidence.png")
+    fig.savefig(path or OUT / "bayes_factor_rv_evidence.png")
     plt.close(fig)
 
 
