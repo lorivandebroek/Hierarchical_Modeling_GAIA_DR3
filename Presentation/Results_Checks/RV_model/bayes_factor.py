@@ -111,9 +111,12 @@ def kass_raftery(ax, top, labels=True):
                 color=style.GREY)
 
 
-def panel(ax, lnb, title, ylabel, reference=None):
+def panel(ax, lnb, title, ylabel, reference=None, err=None):
+    """err (optional): 1-sigma numerical uncertainty of ln B per width, drawn as error bars."""
     ax.axhline(0, color=style.INK, lw=0.9)
     ax.plot(WIDTHS, lnb, "o-", color=style.MODEL_COLOURS["rv"], ms=7, lw=2, zorder=3)
+    if err is not None:
+        ax.errorbar(WIDTHS, lnb, yerr=err, fmt="none", ecolor=style.INK, elinewidth=1.2, capsize=4, zorder=4)
     if reference is not None:
         ax.plot([reference], [0.0], marker="D", ms=11, mfc="white", mec=style.GOLD_DARK, mew=2.2, zorder=4)
     for w, b in zip(WIDTHS, lnb):
@@ -144,15 +147,20 @@ def figure(lnb, lnb_h):
     plt.close(fig)
 
 
-def figure_evidence(lnb, lz_p, lz_u, figsize=(11.5, 5.2), path=None, vertical=False, legend_room=7.0):
+def figure_evidence(lnb, lz_p, lz_u, figsize=(11.5, 5.2), path=None, vertical=False, legend_room=7.0,
+                    err=None, err_p=None, err_u=None):
+    """err, err_p, err_u (optional): 1-sigma numerical uncertainties of ln B and of the two ln Z (error bars)."""
     """Left: ln B pooled vs unpooled. Right: the two log evidences; the gold gap between them is ln B.
     vertical=True stacks the two panels (for a single journal column)."""
     fig, (left, right) = plt.subplots(2, 1, figsize=figsize) if vertical else plt.subplots(1, 2, figsize=figsize)
     top = max(lnb) + 3
     kass_raftery(left, top)
     panel(left, lnb, "Pooled vs unpooled (same $w$)",
-          r"$\ln B = \ln Z_{\mathrm{pooled}} - \ln Z_{\mathrm{unpooled}}$")
+          r"$\ln B = \ln Z_{\mathrm{pooled}} - \ln Z_{\mathrm{unpooled}}$", err=err)
     left.set_ylim(-3.0, top)
+    for lz, e in ((lz_p, err_p), (lz_u, err_u)):
+        if e is not None:
+            right.errorbar(WIDTHS, lz, yerr=e, fmt="none", ecolor=style.INK, elinewidth=1.2, capsize=4, zorder=4)
 
     k5, k20 = WIDTHS.index(5.0), WIDTHS.index(20.0)
     per_doubling = lambda lz: (lz[k20] - lz[k5]) / np.log2(20 / 5)      # noqa: E731
@@ -166,7 +174,8 @@ def figure_evidence(lnb, lz_p, lz_u, figsize=(11.5, 5.2), path=None, vertical=Fa
         w = WIDTHS[k] * (1.09 if k == 0 else 0.92)
         right.annotate("", xy=(w, lz_u[k]), xytext=(w, lz_p[k]),
                        arrowprops=dict(arrowstyle="<->", color=style.INK, lw=1.1, shrinkA=0, shrinkB=0))
-        right.text(w * (1.07 if k == 0 else 0.93), (lz_p[k] + lz_u[k]) / 2, f"ln B = {lz_p[k] - lz_u[k]:+.1f}",
+        gap = f"ln B = {lz_p[k] - lz_u[k]:+.1f}" + ("" if err is None else f" ± {err[k]:.1f}")
+        right.text(w * (1.07 if k == 0 else 0.93), (lz_p[k] + lz_u[k]) / 2, gap,
                    ha="left" if k == 0 else "right", va="center", fontsize=10, color=style.INK)
     right.set_xscale("log")
     style.plain_log_axis(right.xaxis)

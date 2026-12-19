@@ -69,6 +69,42 @@ def depths(d, fits, figsize=SIZE, path=None):
     plt.close(fig)
 
 
+def depths_column(d, fits, figsize, path):
+    """The depth figure turned sideways for a single journal column: one row per cluster (nearest at the top),
+    depth on the horizontal axis; same content as depths()."""
+    fig, ax = plt.subplots(figsize=figsize)
+    y = np.arange(d.n)[::-1]
+    for k, (key, label, colour, _) in enumerate(MODELS):
+        post = fits[key]
+        lo, med, hi = np.percentile(post["R_c"][:, d.order], [2.5, 50, 97.5], axis=0)
+        pop_lo, pop, pop_hi = 10 ** np.percentile(post["mu"], [2.5, 50, 97.5])
+        ax.axvspan(pop_lo, pop_hi, color=colour, alpha=0.12, lw=0, zorder=1)
+        ax.axvline(pop, color=colour, lw=1.6, ls=(0, (3.5, 3.5)), zorder=2)
+        ax.text(pop * 1.06, d.n - 0.35, f"{pop:.1f} pc", color=colour, fontsize=10, ha="left", va="bottom")
+        ax.errorbar(med, y + (0.5 - k) * 0.3, xerr=[med - lo, hi - med], fmt="o", ms=6.5, lw=1.8, capsize=0,
+                    color=colour, label=f"{label} likelihood", zorder=3)
+    lit = np.median(list(R50_HR23.values()))
+    ax.axvline(lit, color=style.GOLD_DARK, lw=1.6, ls=(3.5, (3.5, 3.5)), zorder=2,   # dashes fill the gaps of the others
+               label=f"Hunt & Reffert (2023): {lit:.1f} pc")
+    ax.set_xscale("log")
+    style.plain_log_axis(ax.xaxis)
+    ax.set_xlim(1.2, 60)
+    ax.set_ylim(-0.6, d.n + 0.25)
+    ax.set_yticks(y, [d.label(j).replace("  ·  ", " · ") for j in d.order], fontsize=10.5)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlabel(r"Line-of-sight depth  $R_c$  [pc]")
+    ax.grid(axis="x", color=style.HAIR, lw=0.7)
+    ax.set_axisbelow(True)
+    handles, labels = ax.get_legend_handles_labels()
+    bands = tuple(Patch(color=colour, alpha=0.25, lw=0) for _, _, colour, _ in MODELS)
+    ax.legend(handles[1:] + handles[:1] + [bands], labels[1:] + labels[:1] + ["Population median, 95% band"],
+              loc="lower center", bbox_to_anchor=(0.5, 1.06), ncol=2, fontsize=10,
+              handler_map={tuple: HandlerTuple(ndivide=None, pad=0.2)})
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def predicted_density(d, post, c, grid, student_t, n_draws=200, seed=1):
     """(draws, grid): predicted parallax density of cluster c, averaged over its stars (notebook code)."""
     idx = np.random.default_rng(seed).choice(len(post["omega_clust"]), n_draws, replace=False)

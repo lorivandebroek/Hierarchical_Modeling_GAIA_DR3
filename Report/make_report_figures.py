@@ -43,8 +43,11 @@ def rv_figure():
     z = json.loads(bayes_factor.CACHE.read_text())
     lz_p = np.array([z[f"pooled w={w:g}"][0] for w in bayes_factor.WIDTHS])
     lz_u = np.array([z[f"unpooled w={w:g}"][0] for w in bayes_factor.WIDTHS])
+    # 1-sigma numerical uncertainties reported by dynesty; the unpooled one combines the nine cluster runs
+    e_p = np.array([z[f"pooled w={w:g}"][1] for w in bayes_factor.WIDTHS])
+    e_u = np.array([z[f"unpooled w={w:g}"][1] for w in bayes_factor.WIDTHS])
     bayes_factor.figure_evidence(lz_p - lz_u, lz_p, lz_u, (COLUMN, 6.6), OUT / "rv_bayes_factor.pdf", vertical=True,
-                                 legend_room=17.0)
+                                 legend_room=17.0, err=np.hypot(e_p, e_u), err_p=e_p, err_u=e_u)
     return z, lz_p, lz_u
 
 
@@ -52,7 +55,7 @@ def metallicity_figure(d, checks):
     keys = ("gaussian", "student_t_scatter")
     ratios = np.concatenate([np.ravel(checks[k][t].sum(1) / len(d.mh)) for k in keys for t in ("t_obs", "t_rep")]
                             + [np.ravel(checks[k]["t_obs"] / checks[k]["nstars"]) for k in keys])
-    fig, (left, right) = plt.subplots(1, 2, figsize=(PAGE, 4.1), gridspec_kw=dict(width_ratios=[1.15, 1]))
+    fig, (left, right) = plt.subplots(2, 1, figsize=(COLUMN, 8.6), gridspec_kw=dict(height_ratios=[1, 1.1]))
     z_obs = pc.standardized(d.mh, d)[0]
     pc.residual_panel(left, z_obs, checks, list(keys))
     left.set_ylim(1e-4, 20)                              # room above the curves for the legend
@@ -64,8 +67,9 @@ def metallicity_figure(d, checks):
     handles += [Line2D([], [], color=pc.MODELS[k]["colour"], lw=6, alpha=0.35) for k in keys]
     right.legend(handles, ["Real data", "Simulated: Gaussian (95%)", "Simulated: Student-t + scatter (95%)"],
                  loc="lower right", fontsize=9)
+    right.set_ylim(-3.4, d.n + 1.3)                      # room below the rows for the legend
     right.set_title(r"Posterior predictive check: $\chi^2$ per star", fontsize=12)
-    fig.tight_layout(w_pad=3.0)
+    fig.tight_layout(h_pad=2.0)
     fig.savefig(OUT / "metallicity_ppc.pdf")
     plt.close(fig)
 
@@ -123,9 +127,10 @@ def report_numbers(d, fits, met, checks, z, lz_p, lz_u):
           + ", ".join(f"{d.names[j]} {sig[j]:.2f}" for j in d.order))
     vp = np.median(fits["rv_pooled"]["vp_cluster"], axis=0)
     print(f"  v_c medians: {vp.min():.1f} to {vp.max():.1f} km/s")
-    print("  w      ln Z pooled   ln Z unpooled   ln B")
+    print("  w      ln Z pooled      ln Z unpooled      ln B   (1-sigma numerical errors from dynesty)")
     for w, a, b in zip(bayes_factor.WIDTHS, lz_p, lz_u):
-        print(f"  {w:<5g} {a:11.2f} {b:14.2f} {a - b:+8.2f}")
+        ea, eb = z[f"pooled w={w:g}"][1], z[f"unpooled w={w:g}"][1]
+        print(f"  {w:<5g} {a:9.2f} ± {ea:.2f} {b:9.2f} ± {eb:.2f} {a - b:+7.2f} ± {np.hypot(ea, eb):.2f}")
     k5, k20 = bayes_factor.WIDTHS.index(5.0), bayes_factor.WIDTHS.index(20.0)
     print(f"  change per doubling of w (5 -> 20): pooled {(lz_p[k20] - lz_p[k5]) / 2:+.2f}, "
           f"unpooled {(lz_u[k20] - lz_u[k5]) / 2:+.2f}; max ln Z error {max(v[1] for v in z.values()):.2f}")
@@ -191,7 +196,7 @@ def main():
 
     z, lz_p, lz_u = rv_figure()
     metallicity_figure(d, checks)
-    gauss_vs_student.depths(d, fits, (PAGE, 3.7), OUT / "distance_depths.pdf")
+    gauss_vs_student.depths_column(d, fits, (COLUMN, 5.4), OUT / "distance_depths.pdf")
     pooling_figures.pooling_comparison(d, pooling(fits), (PAGE, 3.6), OUT / "pooling.pdf")
     report_numbers(d, fits, met, checks, z, lz_p, lz_u)
     print(f"\nFigures written to {OUT}")
