@@ -144,9 +144,10 @@ def figure(lnb, lnb_h):
     plt.close(fig)
 
 
-def figure_evidence(lnb, lz_p, lz_u, figsize=(11.5, 5.2), path=None):
-    """Left: ln B pooled vs unpooled. Right: the two log evidences; the gold gap between them is ln B."""
-    fig, (left, right) = plt.subplots(1, 2, figsize=figsize)
+def figure_evidence(lnb, lz_p, lz_u, figsize=(11.5, 5.2), path=None, vertical=False, legend_room=7.0):
+    """Left: ln B pooled vs unpooled. Right: the two log evidences; the gold gap between them is ln B.
+    vertical=True stacks the two panels (for a single journal column)."""
+    fig, (left, right) = plt.subplots(2, 1, figsize=figsize) if vertical else plt.subplots(1, 2, figsize=figsize)
     top = max(lnb) + 3
     kass_raftery(left, top)
     panel(left, lnb, "Pooled vs unpooled (same $w$)",
@@ -171,7 +172,7 @@ def figure_evidence(lnb, lz_p, lz_u, figsize=(11.5, 5.2), path=None):
     style.plain_log_axis(right.xaxis)
     right.set_xticks(WIDTHS, [f"{w:g}" for w in WIDTHS])
     right.set_xlim(0.8, 25)
-    right.set_ylim(min(lz_u) - 7, max(lz_p) + 3)
+    right.set_ylim(min(lz_u) - legend_room, max(lz_p) + 3)
     right.grid(axis="y", color=style.HAIR, lw=0.7)
     right.set_axisbelow(True)
     right.set_xlabel(r"Width $w$ of the hyperprior  $\mu \sim N(0, w)$")

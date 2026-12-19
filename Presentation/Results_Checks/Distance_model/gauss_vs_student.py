@@ -35,8 +35,8 @@ R50_HR23 = {"Melotte_22": 2.70, "Melotte_20": 4.21, "NGC_2632": 3.24, "NGC_6475"
             "NGC_2516": 3.17, "NGC_752": 3.01, "NGC_3532": 3.31, "NGC_2682": 2.48}
 
 
-def depths(d, fits):
-    fig, ax = plt.subplots(figsize=SIZE)
+def depths(d, fits, figsize=SIZE, path=None):
+    fig, ax = plt.subplots(figsize=figsize)
     x = np.arange(d.n)
     for k, (key, label, colour, _) in enumerate(MODELS):
         post = fits[key]
@@ -65,7 +65,7 @@ def depths(d, fits):
     ax.legend(handles[1:] + handles[:1] + [bands], labels[1:] + labels[:1] + ["95% bands"], loc="upper left",
               ncol=4, fontsize=10.5, handler_map={tuple: HandlerTuple(ndivide=None, pad=0.2)})
     fig.tight_layout()
-    fig.savefig(OUT / "depths.png")
+    fig.savefig(path or OUT / "depths.png")
     plt.close(fig)
 
 

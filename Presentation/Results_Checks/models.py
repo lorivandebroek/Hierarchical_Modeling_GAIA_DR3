@@ -143,7 +143,9 @@ def _run(name, model, seed, *args, **kwargs):
     rhat = max(float(np.max(numpyro.diagnostics.split_gelman_rubin(np.asarray(v)))) for v in by_chain.values())
     n_div = int(np.sum(mcmc.get_extra_fields()["diverging"]))
     print(f"  {name:<26s} max R-hat {rhat:.3f}   divergences {n_div}")
-    return {k: np.asarray(v) for k, v in mcmc.get_samples().items()}
+    out = {k: np.asarray(v) for k, v in mcmc.get_samples().items()}
+    out["n_divergent"] = np.asarray(n_div)   # kept with the draws for the diagnostics table of the report
+    return out
 
 
 def fit_all(d, cache=CACHE_PATH, refit=False, seed=0):

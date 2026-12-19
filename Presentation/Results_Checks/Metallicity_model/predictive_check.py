@@ -203,16 +203,17 @@ def residual_panel(ax, z_obs, checks, show, reference=None, legend=True):
         ax.legend(handles, labels, loc="upper left", fontsize=9, handlelength=1.6)
 
 
-def chi2_panel(ax, d, c, colour, x_lim):
-    """Chi-squared per star (quantile residuals) per cluster and overall: observed against replicated data."""
+def chi2_panel(ax, d, c, colour, x_lim, dy=0.0, band_lw=7, legend=True):
+    """Chi-squared per star (quantile residuals) per cluster and overall: observed against replicated data.
+    dy shifts the rows vertically and band_lw sets the band width, so that two models can share one axis."""
     rows = [("All stars", c["t_obs"].sum(1) / len(d.mh), c["t_rep"].sum(1) / len(d.mh))]
     rows += [(d.names[j].replace("_", " "), c["t_obs"][:, j] / c["nstars"][j], c["t_rep"][:, j] / c["nstars"][j])
              for j in d.order]
     ys = np.r_[d.n + 0.6, np.arange(d.n)[::-1]]
     for (name, obs, rep), yi in zip(rows, ys):
         lo, hi = np.percentile(rep, [2.5, 97.5])
-        ax.plot([lo, hi], [yi, yi], color=colour, lw=7, alpha=0.35, solid_capstyle="butt", zorder=2)
-        ax.plot([np.median(obs)], [yi], "o", ms=7.5 if name != "All stars" else 9, color=style.INK, zorder=3)
+        ax.plot([lo, hi], [yi + dy, yi + dy], color=colour, lw=band_lw, alpha=0.35, solid_capstyle="butt", zorder=2)
+        ax.plot([np.median(obs)], [yi + dy], "o", ms=7.5 if name != "All stars" else 9, color=style.INK, zorder=3)
     ax.axhline(d.n - 0.2, color=style.HAIR, lw=0.8)
     ax.axvline(1.0, color=style.SLATE, lw=0.8, ls=(0, (2, 3)), zorder=1)
     ax.set_yticks(ys, [r[0] for r in rows])
@@ -225,8 +226,9 @@ def chi2_panel(ax, d, c, colour, x_lim):
     ax.grid(axis="x", color=style.HAIR, lw=0.7)
     ax.set_axisbelow(True)
     ax.set_xlabel(r"$\chi^2$ per star of the data under the model   $\sum q_i^2 \,/\, n$")
-    handles = [Line2D([], [], marker="o", ls="", ms=7.5, color=style.INK), Line2D([], [], color=colour, lw=7, alpha=0.35)]
-    ax.legend(handles, ["Real data", "Simulated from the model (95% range)"], loc="lower right", fontsize=9)
+    if legend:
+        handles = [Line2D([], [], marker="o", ls="", ms=7.5, color=style.INK), Line2D([], [], color=colour, lw=7, alpha=0.35)]
+        ax.legend(handles, ["Real data", "Simulated from the model (95% range)"], loc="lower right", fontsize=9)
 
 
 def slide_figure(d, z_obs, checks, key, path, x_lim, reference=None, figsize=(11.5, 5.2)):
