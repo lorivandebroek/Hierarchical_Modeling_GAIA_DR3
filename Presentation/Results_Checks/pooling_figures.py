@@ -85,10 +85,11 @@ def lam(r):
     return r**2 / (1 + r**2)
 
 
-def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None):
+def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None, compact=False):
     """One row per model, one dot per cluster. A cluster's position is r = sigma_c / tau: how uncertain its own
     estimate is (unpooled fit) relative to the spread between clusters. The background shows the weight the
-    hierarchical model then gives to the population, lambda = r^2 / (1 + r^2) (exact for a normal hierarchy)."""
+    hierarchical model then gives to the population, lambda = r^2 / (1 + r^2) (exact for a normal hierarchy).
+    compact=True: short labels and the size legend below the axes, for a single journal column."""
     rows = [
         ("distance", "Distance Model", dict(color=style.MODEL_COLOURS["distance"])),
         ("rv", "Radial Velocity Model", dict(color=style.MODEL_COLOURS["rv"])),
@@ -96,6 +97,9 @@ def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None):
         ("distance_t", "Distance Model\n(Student-t likelihood)",
          dict(facecolor="white", edgecolor=style.MODEL_COLOURS["distance"], linewidth=1.8)),
     ]
+    if compact:
+        names = ["Distance", "Radial\nvelocity", "Metallicity", "Distance\n(Student-t)"]
+        rows = [(key, name, kw) for (key, _, kw), name in zip(rows, names)]
     ys = [3.0, 2.0, 1.0, -0.35]           # gap separates the Student-t row from the Gaussian models
     x_lo, x_hi = 0.008, 15.0
 
@@ -118,7 +122,7 @@ def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None):
         for rank, j in enumerate(np.argsort(r)):
             offsets[j] = (0.0, 0.17, -0.17)[rank % 3]
         ax.scatter(r, y0 + offsets, s=18 + 0.85 * d.nstars, alpha=0.92, zorder=3, **kw)
-        if key == "distance_t":
+        if key == "distance_t" and not compact:   # compact: the clusters are named in the caption instead
             strong = [j for j in np.argsort(r) if lam(r[j]) > 0.5]
             for k, j in enumerate(strong):
                 up = k % 2 == 0
@@ -136,7 +140,8 @@ def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None):
     ax.set_xscale("log")
     ax.set_xlim(x_lo, x_hi)
     style.plain_log_axis(ax.xaxis, subs=(1.0,))
-    ax.set_xlabel(r"Cluster's own uncertainty relative to the spread between clusters   $\sigma_c / \tau$")
+    ax.set_xlabel(r"Own uncertainty / spread between clusters   $\sigma_c / \tau$" if compact else
+                  r"Cluster's own uncertainty relative to the spread between clusters   $\sigma_c / \tau$")
     for side in ("left", "top", "right"):
         ax.spines[side].set_visible(False)
 
@@ -147,7 +152,9 @@ def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None):
     lam_ticks = [0.0001, 0.01, 0.1, 0.5, 0.9, 0.99]
     top.set_xticks([np.sqrt(l / (1 - l)) for l in lam_ticks], [f"{l:g}" for l in lam_ticks])
     top.xaxis.set_minor_locator(NullLocator())
-    top.set_xlabel(r"Weight given to the population   $\lambda = (\sigma_c/\tau)^2 \,/\, [\,1 + (\sigma_c/\tau)^2\,]$", labelpad=8)
+    top.set_xlabel(r"Weight given to the population   $\lambda$" if compact else
+                   r"Weight given to the population   $\lambda = (\sigma_c/\tau)^2 \,/\, [\,1 + (\sigma_c/\tau)^2\,]$",
+                   labelpad=8)
     for side in ("left", "right", "bottom"):
         top.spines[side].set_visible(False)
 
@@ -157,8 +164,12 @@ def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None):
 
     sizes = [50, 100, 150]
     handles = [ax.scatter([], [], s=18 + 0.85 * n, color=style.GREY, alpha=0.6) for n in sizes]
-    ax.legend(handles, [f"{n} stars" for n in sizes], loc="upper left", bbox_to_anchor=(1.0, 0.95),
-              labelspacing=1.4, borderpad=0.8, handletextpad=0.8)
+    if compact:
+        ax.legend(handles, [f"{n} stars" for n in sizes], loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3,
+                  handletextpad=0.4, columnspacing=1.6)
+    else:
+        ax.legend(handles, [f"{n} stars" for n in sizes], loc="upper left", bbox_to_anchor=(1.0, 0.95),
+                  labelspacing=1.4, borderpad=0.8, handletextpad=0.8)
     fig.tight_layout()
     fig.savefig(path or OUT / "pooling_comparison.png")
     plt.close(fig)

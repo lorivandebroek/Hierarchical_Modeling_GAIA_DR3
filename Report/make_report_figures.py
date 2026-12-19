@@ -197,7 +197,7 @@ def main():
     z, lz_p, lz_u = rv_figure()
     metallicity_figure(d, checks)
     gauss_vs_student.depths_column(d, fits, (COLUMN, 5.4), OUT / "distance_depths.pdf")
-    pooling_figures.pooling_comparison(d, pooling(fits), (PAGE, 3.6), OUT / "pooling.pdf")
+    pooling_figures.pooling_comparison(d, pooling(fits), (COLUMN, 4.6), OUT / "pooling.pdf", compact=True)
     report_numbers(d, fits, met, checks, z, lz_p, lz_u)
     print(f"\nFigures written to {OUT}")
 
