@@ -13,8 +13,10 @@ dependencies:
   - astropy
   - astroquery
   - corner
+  - jax
   - matplotlib
   - numpy
+  - numpyro
   - pandas
   - scipy
   - zeus-mcmc
