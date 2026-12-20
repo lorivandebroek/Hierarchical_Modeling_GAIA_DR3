@@ -1,15 +1,22 @@
-"""Figures for the "Pooling at a glance" part of section 3 (Results, Tests & Checks).
+"""Combined pooling figures of the three models (presentation, section 3: Results, Tests & Checks).
 
-    figures/pooling_at_a_glance.png   unpooled vs pooled estimate per cluster, one panel per (Gaussian) model
-    figures/pooling_comparison.png    all models in one view: where each cluster sits between "data decide"
-                                      and "population decides", and hence how strongly it is pooled
+    figures/pooling_at_a_glance.png       unpooled vs pooled estimate per cluster, one panel per (Gaussian) model
+    figures/pooling_comparison.png        all models in one view: where each cluster sits between "data decide"
+                                          and "population decides", and hence how strongly it is pooled
+    figures/pooling_comparison_slide.png  the same at the size it takes on the slide
 
-Run from anywhere:
-    python Presentation/Results_Checks/pooling_figures.py            # uses cached posterior samples if present
-    python Presentation/Results_Checks/pooling_figures.py --refit    # sample all models again (~1 min)
+The models are fitted in their notebooks; this script only plots. It reads the pooling summaries that the last
+cell of each notebook writes (section "Additional Analysis"):
+
+    distance_model/results/pooling.npz                           Distance Model, Gaussian and Student-t
+    first_hierarchical_model/radial_velocity/results/pooling.npz  Radial Velocity Model
+    Metallicity Model/results/pooling.npz                        Metallicity Model
+
+    python Presentation/pooling_figures.py
 """
 
-import argparse
+from dataclasses import dataclass
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -19,9 +26,74 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import NullLocator
 
 import style
-from models import HERE, fit_all, load_data, pooling
 
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
 OUT = HERE / "figures"
+SOURCES = {   # pooling summary key -> (file, entry in the file)
+    "distance": ("distance_model/results/pooling.npz", "gauss"),
+    "distance_t": ("distance_model/results/pooling.npz", "t"),
+    "rv": ("first_hierarchical_model/radial_velocity/results/pooling.npz", "main"),
+    "metallicity": ("Metallicity Model/results/pooling.npz", "main"),
+}
+FROM_SCALE = {"log10": lambda x: 10**x, "ln": np.exp, "identity": lambda x: x}
+
+
+# --------------------------------------------------------------------------------------------- data
+@dataclass
+class Clusters:
+    names: list           # cluster names, alphabetical (index order of all arrays)
+    nstars: np.ndarray    # stars per cluster
+    distance: np.ndarray  # rough distance per cluster [pc] (ordering and labels)
+
+    @property
+    def n(self):
+        return len(self.names)
+
+    @property
+    def order(self):
+        """Cluster indices from nearest to farthest."""
+        return np.argsort(self.distance)
+
+    def label(self, j):
+        return f"{self.names[j].replace('_', ' ')}  ·  {self.distance[j]:.0f} pc"
+
+
+@dataclass
+class Pooling:
+    """Unpooled vs pooled estimates of the pooled quantity of one model, as saved by its notebook.
+
+    unpooled_pct, pooled_pct: 16/50/84 percentiles per cluster (physical units); mu, tau: posterior-median
+    population mean and spread on the scale on which the population acts (log10 depth, ln dispersion,
+    metallicity); r = sigma_c / tau and lam = r^2 / (1 + r^2) per cluster."""
+    unpooled_pct: np.ndarray
+    pooled_pct: np.ndarray
+    mu: float
+    tau: float
+    r: np.ndarray
+    lam: np.ndarray
+    scale: str
+
+    def band(self, k=1.0):
+        """Population median and the central band mu +- k tau, in physical units."""
+        f = FROM_SCALE[self.scale]
+        return f(self.mu - k * self.tau), f(self.mu), f(self.mu + k * self.tau)
+
+
+def load():
+    """The clusters and the pooling summary of every model, from the notebooks' results/ files."""
+    pools, clusters = {}, None
+    for key, (path, entry) in SOURCES.items():
+        if not (REPO / path).exists():
+            raise SystemExit(f"{path} not found: run the section 'Additional Analysis' of that model's notebook first.")
+        z = np.load(REPO / path)
+        c = Clusters([str(x) for x in z["names"]], z["nstars"], z["distance"])
+        if clusters is not None and (c.names != clusters.names or not np.allclose(c.distance, clusters.distance)):
+            raise SystemExit(f"{path}: clusters differ from the other models")
+        clusters = c
+        pools[key] = Pooling(z[f"{entry}/unpooled_pct"], z[f"{entry}/pooled_pct"], float(z[f"{entry}/mu"]),
+                             float(z[f"{entry}/tau"]), z[f"{entry}/r"], z[f"{entry}/lam"], str(z["scale"]))
+    return clusters, pools
 
 
 # --------------------------------------------------------------------------------------------- figure 1
@@ -34,8 +106,8 @@ def forest(ax, pool, d, log=False):
 
     y = np.arange(d.n)[::-1]
     off = 0.17
-    u_lo, u_med, u_hi = np.percentile(pool.unpooled, [16, 50, 84], axis=0)[:, d.order]
-    p_lo, p_med, p_hi = np.percentile(pool.pooled, [16, 50, 84], axis=0)[:, d.order]
+    u_lo, u_med, u_hi = pool.unpooled_pct[:, d.order]
+    p_lo, p_med, p_hi = pool.pooled_pct[:, d.order]
     for yi, a, b in zip(y, u_med, p_med):
         ax.plot([a, b], [yi + off, yi - off], color=style.HAIR, lw=1.2, zorder=2)
     ax.errorbar(u_med, y + off, xerr=[u_med - u_lo, u_hi - u_med], fmt="o", ms=6, mfc="white", mec=style.GREY,
@@ -116,7 +188,7 @@ def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None, compact=False):
 
     for (key, label, kw), y0 in zip(rows, ys):
         p = pools[key]
-        r = p.precision_ratio()
+        r = p.r
         # spread overlapping dots vertically: alternate small offsets in order of r
         offsets = np.zeros(d.n)
         for rank, j in enumerate(np.argsort(r)):
@@ -184,20 +256,16 @@ def report(d, pools):
     print("\nPer cluster, nearest first:  r = sigma_c / tau  and  lambda")
     print(f"  {'':<12s}" + "".join(f"{k:>18s}" for k in pools))
     for j in d.order:
-        print(f"  {d.names[j]:<12s}" + "".join(f"{p.precision_ratio()[j]:10.3f}{p.pooling_factor()[j]:8.2f}" for p in pools.values()))
+        print(f"  {d.names[j]:<12s}" + "".join(f"{p.r[j]:10.3f}{p.lam[j]:8.2f}" for p in pools.values()))
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--refit", action="store_true", help="sample all models again instead of using the cache")
-    args = parser.parse_args()
-
     style.apply()
     OUT.mkdir(exist_ok=True)
-    d = load_data()
-    pools = pooling(fit_all(d, refit=args.refit))
+    d, pools = load()
     pooling_at_a_glance(d, pools)
     pooling_comparison(d, pools)
+    pooling_comparison(d, pools, figsize=(7.7, 4.45), path=OUT / "pooling_comparison_slide.png")
     report(d, pools)
     print(f"\nFigures written to {OUT}")
 

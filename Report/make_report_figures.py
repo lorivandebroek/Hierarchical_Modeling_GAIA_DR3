@@ -1,205 +1,257 @@
-"""Figures and numbers of the written report (BSTAT group report).
+"""Figures of the written report (BSTAT group report), in the report's format.
 
-Reuses the analysis code of Presentation/Results_Checks (same models, cached posteriors and evidences) and redraws
-the four report figures as vector PDFs. Figures are drawn at about 1.5x their printed width and scaled down in LaTeX,
-so 11 pt plot text prints at about 7.5 pt. The script also prints every number quoted in the report, including the
-posterior summaries and sampling diagnostics of Table I.
+The analysis is done in the model notebooks (section "Additional Analysis" at the end of each); their last cell
+writes the results plotted here to the model folder's results/. This script only plots, as vector PDFs drawn at
+about 1.5x their printed width and scaled down in LaTeX, so 11 pt plot text prints at about 7.5 pt. Every number
+quoted in the report (Table I, Bayes factors, p-values, pooling weights) is printed by the notebooks.
 
-    python Report/make_report_figures.py            # uses the caches in Presentation/Results_Checks/.cache
-    python Report/make_report_figures.py --refit    # sample all models again first (about 2 minutes)
+    figures/rv_bayes_factor.pdf    first_hierarchical_model/radial_velocity/results/bayes_factor_rv.json
+    figures/metallicity_ppc.pdf    Metallicity Model/results/ppc.npz
+    figures/distance_depths.pdf    distance_model/results/depths.npz
+    figures/pooling.pdf            the three results/pooling.npz (via Presentation/pooling_figures.py)
 
-The nested-sampling evidences are read from the cache of RV_model/bayes_factor.py (run that script first, ~10 min).
+    python Report/make_report_figures.py
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] / "Presentation" / "Results_Checks"
-for sub in ("", "RV_model", "Metallicity_model", "Distance_model"):
-    sys.path.insert(0, str(ROOT / sub))
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "Presentation"))
 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.legend_handler import HandlerTuple  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
-from numpyro.diagnostics import effective_sample_size, split_gelman_rubin  # noqa: E402
-from scipy.stats import spearmanr  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
-import bayes_factor  # noqa: E402
-import gauss_vs_student  # noqa: E402
 import pooling_figures  # noqa: E402
-import predictive_check as pc  # noqa: E402
-import qq_check  # noqa: E402
 import style  # noqa: E402
-from models import N_CHAINS, fit_all, load_data, pooling  # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "figures"
 COLUMN, PAGE = 5.2, 10.6   # drawing widths [in]; printed at 3.4 in (column) and 7.1 in (page)
 
 
-# --------------------------------------------------------------------------------------------- figures
-def rv_figure():
-    z = json.loads(bayes_factor.CACHE.read_text())
-    lz_p = np.array([z[f"pooled w={w:g}"][0] for w in bayes_factor.WIDTHS])
-    lz_u = np.array([z[f"unpooled w={w:g}"][0] for w in bayes_factor.WIDTHS])
-    # 1-sigma numerical uncertainties reported by dynesty; the unpooled one combines the nine cluster runs
-    e_p = np.array([z[f"pooled w={w:g}"][1] for w in bayes_factor.WIDTHS])
-    e_u = np.array([z[f"unpooled w={w:g}"][1] for w in bayes_factor.WIDTHS])
-    bayes_factor.figure_evidence(lz_p - lz_u, lz_p, lz_u, (COLUMN, 6.6), OUT / "rv_bayes_factor.pdf", vertical=True,
-                                 legend_room=17.0, err=np.hypot(e_p, e_u), err_p=e_p, err_u=e_u)
-    return z, lz_p, lz_u
+def load(path):
+    if not (REPO / path).exists():
+        raise SystemExit(f"{path} not found: run the section 'Additional Analysis' of that model's notebook first.")
+    return json.loads((REPO / path).read_text()) if path.endswith(".json") else np.load(REPO / path)
 
 
-def metallicity_figure(d, checks):
-    keys = ("gaussian", "student_t_scatter")
-    ratios = np.concatenate([np.ravel(checks[k][t].sum(1) / len(d.mh)) for k in keys for t in ("t_obs", "t_rep")]
-                            + [np.ravel(checks[k]["t_obs"] / checks[k]["nstars"]) for k in keys])
-    fig, (left, right) = plt.subplots(2, 1, figsize=(COLUMN, 8.6), gridspec_kw=dict(height_ratios=[1, 1.1]))
-    z_obs = pc.standardized(d.mh, d)[0]
-    pc.residual_panel(left, z_obs, checks, list(keys))
-    left.set_ylim(1e-4, 20)                              # room above the curves for the legend
-    left.set_title("Residuals of all stars", fontsize=12)
-    for key, dy in zip(keys, (0.2, -0.2)):
-        pc.chi2_panel(right, d, checks[key], pc.MODELS[key]["colour"], (0.3, np.max(ratios) * 1.6), dy=dy,
-                      band_lw=4.5, legend=False)
+# --------------------------------------------------------------------------------------------- radial velocity
+WIDTHS = [1.0, 2.0, 3.0, 5.0, 10.0, 20.0]
+BANDS = [(0, 1, "weak"), (1, 3, "positive"), (3, 5, "strong"), (5, 100, "very strong")]
+SHADES = ["#FFFFFF", "#F1F4F8", "#E3E9F1", "#D3DCE8"]
+
+
+def kass_raftery(ax, top):
+    """Grey evidence bands of Kass & Raftery (1995) on the ln B scale, labelled on the right of the axes."""
+    for (lo, hi, name), c in zip(BANDS, SHADES):
+        ax.axhspan(lo, hi, color=c, lw=0, zorder=0)
+        ax.axhspan(-hi, -lo, color=c, lw=0, zorder=0)
+        ax.text(1.02, (lo + min(hi, top)) / 2, name, transform=ax.get_yaxis_transform(), va="center",
+                fontsize=9, color=style.SLATE)
+    ax.text(1.02, 1.0, "Kass–Raftery\nscale", transform=ax.transAxes, va="top", fontsize=8, style="italic",
+            color=style.GREY)
+
+
+def rv_figure(path="first_hierarchical_model/radial_velocity/results/bayes_factor_rv.json"):
+    """Top: ln B pooled vs unpooled against the hyperprior width. Bottom: the two log evidences; the gold gap
+    between them is ln B. Error bars: 1-sigma numerical uncertainties reported by dynesty."""
+    z = load(path)
+    lz_p = np.array([z[f"pooled w={w:g}"][0] for w in WIDTHS])
+    lz_u = np.array([z[f"unpooled w={w:g}"][0] for w in WIDTHS])
+    e_p = np.array([z[f"pooled w={w:g}"][1] for w in WIDTHS])
+    e_u = np.array([z[f"unpooled w={w:g}"][1] for w in WIDTHS])
+    lnb, err = lz_p - lz_u, np.hypot(e_p, e_u)
+
+    fig, (top_ax, bottom) = plt.subplots(2, 1, figsize=(COLUMN, 6.6))
+    top = max(lnb) + 3
+    kass_raftery(top_ax, top)
+    top_ax.axhline(0, color=style.INK, lw=0.9)
+    top_ax.plot(WIDTHS, lnb, "o-", color=style.MODEL_COLOURS["rv"], ms=7, lw=2, zorder=3)
+    top_ax.errorbar(WIDTHS, lnb, yerr=err, fmt="none", ecolor=style.INK, elinewidth=1.2, capsize=4, zorder=4)
+    for w, b in zip(WIDTHS, lnb):
+        top_ax.annotate(f"{b:+.1f}", (w, b), xytext=(0, 10), textcoords="offset points", ha="center", fontsize=10,
+                        color=style.INK)
+    top_ax.set_ylabel(r"$\ln B = \ln Z_{\mathrm{pooled}} - \ln Z_{\mathrm{unpooled}}$")
+    top_ax.set_title("Pooled vs unpooled (same $w$)", fontsize=12)
+    top_ax.set_ylim(-3.0, top)
+
+    for lz, e in ((lz_p, e_p), (lz_u, e_u)):
+        bottom.errorbar(WIDTHS, lz, yerr=e, fmt="none", ecolor=style.INK, elinewidth=1.2, capsize=4, zorder=4)
+    k5, k20 = WIDTHS.index(5.0), WIDTHS.index(20.0)
+    per_doubling = lambda lz: (lz[k20] - lz[k5]) / np.log2(20 / 5)      # noqa: E731
+    bottom.fill_between(WIDTHS, lz_u, lz_p, color=style.GOLD, alpha=0.35, lw=0, zorder=1, label=r"gap $= \ln B$")
+    bottom.plot(WIDTHS, lz_p, "o-", color=style.DECK_BLUE, ms=7, lw=2, zorder=3,
+                label=f"Pooled: one shared $\\mu$  ({per_doubling(lz_p):+.1f} per doubling of $w$)")
+    bottom.plot(WIDTHS, lz_u, "o-", color=style.GREY, mfc="white", mew=1.8, ms=7, lw=2, zorder=3,
+                label=f"Unpooled: nine $\\mu_c$  ({per_doubling(lz_u):+.1f} per doubling of $w$)")
+    for k in (0, len(WIDTHS) - 1):
+        w = WIDTHS[k] * (1.09 if k == 0 else 0.92)
+        bottom.annotate("", xy=(w, lz_u[k]), xytext=(w, lz_p[k]),
+                        arrowprops=dict(arrowstyle="<->", color=style.INK, lw=1.1, shrinkA=0, shrinkB=0))
+        bottom.text(w * (1.07 if k == 0 else 0.93), (lz_p[k] + lz_u[k]) / 2,
+                    f"ln B = {lz_p[k] - lz_u[k]:+.1f} ± {err[k]:.1f}", ha="left" if k == 0 else "right",
+                    va="center", fontsize=10, color=style.INK)
+    bottom.set_ylim(min(lz_u) - 17.0, max(lz_p) + 3)   # room below the curves for the legend
+    bottom.grid(axis="y", color=style.HAIR, lw=0.7)
+    bottom.set_axisbelow(True)
+    bottom.set_ylabel(r"Log evidence  $\ln Z$")
+    bottom.set_title("Both evidences shrink, at different rates", fontsize=12)
+    handles, labels = bottom.get_legend_handles_labels()
+    bottom.legend(handles[1:] + handles[:1], labels[1:] + labels[:1], loc="lower left", fontsize=9.5)
+    for ax in (top_ax, bottom):
+        ax.set_xscale("log")
+        style.plain_log_axis(ax.xaxis)
+        ax.set_xticks(WIDTHS, [f"{w:g}" for w in WIDTHS])
+        ax.set_xlim(0.8, 25)
+        ax.set_xlabel(r"Width $w$ of the hyperprior  $\mu \sim N(0, w)$")
+    fig.tight_layout(w_pad=3.0)
+    fig.savefig(OUT / "rv_bayes_factor.pdf")
+    plt.close(fig)
+
+
+# --------------------------------------------------------------------------------------------- metallicity
+MET_MODELS = {"gaussian": dict(label="Gaussian", colour=style.DECK_RED),
+              "student_t_scatter": dict(label="Student-t + extra scatter", colour=style.DECK_GREEN)}
+
+
+def dataset_band(band, n, width, k=1.96):
+    """Range in which the histogram bar (density) of ONE dataset of n stars falls around the predicted curve:
+    Poisson scatter of the expected count per bar, combined with the posterior range of the curve."""
+    lam_lo, lam_hi = band * n * width
+    lo = np.maximum(lam_lo - k * np.sqrt(lam_lo), 0.0) / (n * width)
+    hi = (lam_hi + k * np.sqrt(lam_hi)) / (n * width)
+    return np.maximum(lo, 1e-7), hi
+
+
+def residual_panel(ax, z_obs, ppc):
+    """All stars, log scale: observed residuals (bars) and the predicted density of both models (median over
+    posterior draws); the band is the 95% range of the bars of a single dataset."""
+    edges = np.arange(-15, 15.5, 0.5)
+    centres = 0.5 * (edges[1:] + edges[:-1])
+    counts, _ = np.histogram(z_obs, edges)
+    ax.bar(centres, counts / (z_obs.size * np.diff(edges)), width=0.5, color=style.DECK_LIGHT, edgecolor="white",
+           lw=0.4, zorder=2, label="Observed stars")
+    bands = {}
+    with np.errstate(divide="ignore"):
+        for key, m in MET_MODELS.items():
+            lo, hi = dataset_band(ppc[f"{key}/band"], len(z_obs), np.diff(edges)[0])
+            bands[key] = ax.fill_between(ppc[f"{key}/grid"], lo, hi, color=m["colour"], alpha=0.22, lw=0, zorder=3)
+            ax.plot(ppc[f"{key}/grid"], ppc[f"{key}/curve"], color=m["colour"], lw=2.4, zorder=4,
+                    label=f"Predicted: {m['label']}, 95% range")
+    ax.set_yscale("log")
+    ax.set_ylim(1e-4, 20)                              # room above the curves for the legend
+    ax.set_xlim(-15, 15)
+    ax.text(0.97, 0.97, f"{np.sum(np.abs(z_obs) > 15)} stars\nbeyond ±15", transform=ax.transAxes, ha="right",
+            va="top", fontsize=8.5, color=style.SLATE)
+    ax.set_xlabel(r"$z_i = (\mathrm{[M/H]}_i - \mathrm{cluster\ median}) \,/\, \sigma_i$")
+    ax.set_ylabel("Density (log scale)")
+    handles, labels = ax.get_legend_handles_labels()
+    for key, band in bands.items():   # draw each model's band behind its line in the legend
+        k = labels.index(f"Predicted: {MET_MODELS[key]['label']}, 95% range")
+        handles[k] = (band, handles[k])
+    ax.legend(handles, labels, loc="upper left", fontsize=9, handlelength=1.6)
+
+
+def chi2_panel(ax, names, order, ppc, x_lim):
+    """Chi-squared per star (quantile residuals) per cluster and overall, observed against replicated data,
+    both models on one axis."""
+    n = len(names)
+    ys = np.r_[n + 0.6, np.arange(n)[::-1]]
+    for (key, m), dy in zip(MET_MODELS.items(), (0.2, -0.2)):
+        t_obs, t_rep, nstars = ppc[f"{key}/t_obs"], ppc[f"{key}/t_rep"], ppc[f"{key}/nstars"]
+        rows = [("All stars", t_obs.sum(1) / nstars.sum(), t_rep.sum(1) / nstars.sum())]
+        rows += [(names[j].replace("_", " "), t_obs[:, j] / nstars[j], t_rep[:, j] / nstars[j]) for j in order]
+        for (name, obs, rep), yi in zip(rows, ys):
+            lo, hi = np.percentile(rep, [2.5, 97.5])
+            ax.plot([lo, hi], [yi + dy, yi + dy], color=m["colour"], lw=4.5, alpha=0.35, solid_capstyle="butt", zorder=2)
+            ax.plot([np.median(obs)], [yi + dy], "o", ms=7.5 if name != "All stars" else 9, color=style.INK, zorder=3)
+    ax.axhline(n - 0.2, color=style.HAIR, lw=0.8)
+    ax.axvline(1.0, color=style.SLATE, lw=0.8, ls=(0, (2, 3)), zorder=1)
+    ax.set_yticks(ys, [r[0] for r in rows])
+    ax.get_yticklabels()[0].set_fontweight("bold")
+    ax.tick_params(axis="y", length=0)
+    ax.set_xscale("log")
+    style.plain_log_axis(ax.xaxis, subs=(1.0,))
+    ax.set_xlim(*x_lim)
+    ax.set_ylim(-3.4, n + 1.3)                         # room below the rows for the legend
+    ax.grid(axis="x", color=style.HAIR, lw=0.7)
+    ax.set_axisbelow(True)
+    ax.set_xlabel(r"$\chi^2$ per star of the data under the model   $\sum q_i^2 \,/\, n$")
     handles = [Line2D([], [], marker="o", ls="", ms=7, color=style.INK)]
-    handles += [Line2D([], [], color=pc.MODELS[k]["colour"], lw=6, alpha=0.35) for k in keys]
-    right.legend(handles, ["Real data", "Simulated: Gaussian (95%)", "Simulated: Student-t + scatter (95%)"],
-                 loc="lower right", fontsize=9)
-    right.set_ylim(-3.4, d.n + 1.3)                      # room below the rows for the legend
+    handles += [Line2D([], [], color=m["colour"], lw=6, alpha=0.35) for m in MET_MODELS.values()]
+    ax.legend(handles, ["Real data", "Simulated: Gaussian (95%)", "Simulated: Student-t + scatter (95%)"],
+              loc="lower right", fontsize=9)
+
+
+def metallicity_figure(path="Metallicity Model/results/ppc.npz"):
+    ppc = load(path)
+    names, order = [str(x) for x in ppc["names"]], ppc["order"]
+    ratios = np.concatenate([np.ravel(ppc[f"{k}/{t}"].sum(1) / ppc[f"{k}/nstars"].sum()) for k in MET_MODELS
+                             for t in ("t_obs", "t_rep")]
+                            + [np.ravel(ppc[f"{k}/t_obs"] / ppc[f"{k}/nstars"]) for k in MET_MODELS])
+    fig, (left, right) = plt.subplots(2, 1, figsize=(COLUMN, 8.6), gridspec_kw=dict(height_ratios=[1, 1.1]))
+    residual_panel(left, ppc["z_obs"], ppc)
+    left.set_title("Residuals of all stars", fontsize=12)
+    chi2_panel(right, names, order, ppc, (0.3, np.max(ratios) * 1.6))
     right.set_title(r"Posterior predictive check: $\chi^2$ per star", fontsize=12)
     fig.tight_layout(h_pad=2.0)
     fig.savefig(OUT / "metallicity_ppc.pdf")
     plt.close(fig)
 
 
-# --------------------------------------------------------------------------------------------- numbers
-def q(x, p=(5, 50, 95)):
-    return np.percentile(x, p)
+# --------------------------------------------------------------------------------------------- distance
+def depths_figure(path="distance_model/results/depths.npz"):
+    """One row per cluster (nearest at the top): posterior median and 95% interval of the depth R_c of both pooled
+    models, their population medians with 95% band, and the median r50 of Hunt & Reffert (2023)."""
+    z = load(path)
+    d = pooling_figures.Clusters([str(x) for x in z["names"]], z["nstars"], z["distance"])
+    models = [("gauss", "Gaussian", style.DECK_RED), ("t", "Student-t", style.DECK_GREEN)]
+    fig, ax = plt.subplots(figsize=(COLUMN, 5.4))
+    y = np.arange(d.n)[::-1]
+    for k, (key, label, colour) in enumerate(models):
+        lo, med, hi = z[f"{key}/R_pct"][:, d.order]
+        pop_lo, pop, pop_hi = z[f"{key}/pop_pct"]
+        ax.axvspan(pop_lo, pop_hi, color=colour, alpha=0.12, lw=0, zorder=1)
+        ax.axvline(pop, color=colour, lw=1.6, ls=(0, (3.5, 3.5)), zorder=2)
+        ax.text(pop * 1.06, d.n - 0.35, f"{pop:.1f} pc", color=colour, fontsize=10, ha="left", va="bottom")
+        ax.errorbar(med, y + (0.5 - k) * 0.3, xerr=[med - lo, hi - med], fmt="o", ms=6.5, lw=1.8, capsize=0,
+                    color=colour, label=f"{label} likelihood", zorder=3)
+    lit = np.median(z["r50_hr23"])
+    ax.axvline(lit, color=style.GOLD_DARK, lw=1.6, ls=(3.5, (3.5, 3.5)), zorder=2,   # dashes fill the gaps of the others
+               label=f"Hunt & Reffert (2023): {lit:.1f} pc")
+    ax.set_xscale("log")
+    style.plain_log_axis(ax.xaxis)
+    ax.set_xlim(1.2, 60)
+    ax.set_ylim(-0.6, d.n + 0.25)
+    ax.set_yticks(y, [d.label(j).replace("  ·  ", " · ") for j in d.order], fontsize=10.5)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlabel(r"Line-of-sight depth  $R_c$  [pc]")
+    ax.grid(axis="x", color=style.HAIR, lw=0.7)
+    ax.set_axisbelow(True)
+    handles, labels = ax.get_legend_handles_labels()
+    bands = tuple(Patch(color=colour, alpha=0.25, lw=0) for _, _, colour in models)
+    ax.legend(handles[1:] + handles[:1] + [bands], labels[1:] + labels[:1] + ["Population median, 95% band"],
+              loc="lower center", bbox_to_anchor=(0.5, 1.06), ncol=2, fontsize=10,
+              handler_map={tuple: HandlerTuple(ndivide=None, pad=0.2)})
+    fig.tight_layout()
+    fig.savefig(OUT / "distance_depths.pdf")
+    plt.close(fig)
 
 
-def diagnostics(fit):
-    """Max split R-hat and min bulk ESS over all sampled sites, and the number of divergent transitions."""
-    if "n_divergent" not in fit:
-        raise SystemExit("Cache has no divergence counts: run with --refit once.")
-    rhat, ess = [], []
-    for site, v in fit.items():
-        if site == "n_divergent":
-            continue
-        chains = np.asarray(v).reshape(N_CHAINS, -1, *np.shape(v)[1:])     # get_samples() is chain-major
-        rhat.append(np.max(split_gelman_rubin(chains)))
-        ess.append(np.min(effective_sample_size(chains)))
-    return max(rhat), min(ess), int(fit["n_divergent"])
-
-
-def fmt(name, x, scale=lambda v: v, unit=""):
-    lo, med, hi = q(scale(x))
-    return f"    {name:<26s} {med:8.3f}  [{lo:.3f}, {hi:.3f}] {unit}"
-
-
-def report_numbers(d, fits, met, checks, z, lz_p, lz_u):
-    print("\n=== Table I: posterior medians [90% interval] and diagnostics (max R-hat, min bulk ESS, divergences)")
-    rows = [("Radial velocity, pooled", fits["rv_pooled"], [("mu (ln sigma_c)", "mu_pop"), ("tau (ln sigma_c)", "tau_pop")]),
-            ("Metallicity, Gaussian", met["gaussian"], [("mu [dex]", "mu_pop"), ("tau [dex]", "tau_pop")]),
-            ("Metallicity, Student-t + s", met["student_t_scatter"],
-             [("mu [dex]", "mu_pop"), ("tau [dex]", "tau_pop"), ("nu", "nu"), ("s [dex]", "s")]),
-            ("Distance, Gaussian", fits["distance_gauss_pooled"], [("mu_R (log10 pc)", "mu")]),
-            ("Distance, Student-t", fits["distance_t_pooled"], [("mu_R (log10 pc)", "mu"), ("nu", "nu")])]
-    for title, fit, params in rows:
-        r, e, n = diagnostics(fit)
-        print(f"  {title}:  R-hat {r:.3f}, ESS {e:.0f}, divergences {n}")
-        for label, site in params:
-            print(fmt(label, fit[site]))
-        if "log_tau" in fit:
-            print(fmt("tau_R [dex]", fit["log_tau"], lambda v: 10**v))
-            print(fmt("10^mu_R [pc]", fit["mu"], lambda v: 10**v))
-    for name in ("rv_unpooled", "distance_gauss_unpooled", "distance_t_unpooled"):
-        r, e, n = diagnostics(fits[name])
-        print(f"  {name}: R-hat {r:.3f}, ESS {e:.0f}, divergences {n}")
-    for name in ("gaussian_scatter", "student_t"):
-        r, e, n = diagnostics(met[name])
-        print(f"  metallicity {name}: R-hat {r:.3f}, ESS {e:.0f}, divergences {n}")
-
-    print("\n=== Radial velocity")
-    sig = np.median(fits["rv_pooled"]["sigma_cluster"], axis=0)
-    print(f"  sigma_c medians: {sig.min():.2f} to {sig.max():.2f} km/s  "
-          + ", ".join(f"{d.names[j]} {sig[j]:.2f}" for j in d.order))
-    vp = np.median(fits["rv_pooled"]["vp_cluster"], axis=0)
-    print(f"  v_c medians: {vp.min():.1f} to {vp.max():.1f} km/s")
-    print("  w      ln Z pooled      ln Z unpooled      ln B   (1-sigma numerical errors from dynesty)")
-    for w, a, b in zip(bayes_factor.WIDTHS, lz_p, lz_u):
-        ea, eb = z[f"pooled w={w:g}"][1], z[f"unpooled w={w:g}"][1]
-        print(f"  {w:<5g} {a:9.2f} ± {ea:.2f} {b:9.2f} ± {eb:.2f} {a - b:+7.2f} ± {np.hypot(ea, eb):.2f}")
-    k5, k20 = bayes_factor.WIDTHS.index(5.0), bayes_factor.WIDTHS.index(20.0)
-    print(f"  change per doubling of w (5 -> 20): pooled {(lz_p[k20] - lz_p[k5]) / 2:+.2f}, "
-          f"unpooled {(lz_u[k20] - lz_u[k5]) / 2:+.2f}; max ln Z error {max(v[1] for v in z.values()):.2f}")
-
-    print("\n=== Metallicity (chi^2 per star on quantile residuals; p = P(T_rep >= T_obs))")
-    for key in ("gaussian", "gaussian_scatter", "student_t", "student_t_scatter"):
-        c = checks[key]
-        lo, hi = np.percentile(c["t_rep"] / c["nstars"], [2.5, 97.5], axis=0)
-        obs = np.median(c["t_obs"] / c["nstars"], axis=0)
-        out = [f"{d.names[j]} ({'above' if obs[j] > hi[j] else 'below'})" for j in range(d.n)
-               if not lo[j] <= obs[j] <= hi[j]]
-        print(f"  {key:<18s} chi2/n {c['chi2']:.2f}  p {c['p_total']:.3f}  per cluster {obs.min():.2f}-{obs.max():.2f}  "
-              f"outside 95% range ({len(out)}): {', '.join(out)}")
-        f = met[key]
-        theta = np.median(f["theta"], axis=0)
-        extra = "".join(f"  {k} {np.median(f[k]):.3f}" for k in ("nu", "s") if k in f)
-        print(f"  {'':<18s} theta medians {theta.min():+.3f} ({d.names[np.argmin(theta)]}) to "
-              f"{theta.max():+.3f} ({d.names[np.argmax(theta)]}){extra}")
-
-    shift = np.median(met["student_t_scatter"]["theta"], axis=0) - np.median(met["gaussian"]["theta"], axis=0)
-    print("  theta(Student-t + s) - theta(Gaussian): "
-          + ", ".join(f"{d.names[j]} {shift[j]:+.3f}" for j in d.order) + f"  (max |shift| {np.abs(shift).max():.3f})")
-
-    print("\n=== Distance")
-    for key in ("distance_gauss_pooled", "distance_t_pooled"):
-        rc = np.median(fits[key]["R_c"], axis=0)
-        rho = spearmanr(d.distance, rc)[0]
-        print(f"  {key}: R_c medians {rc.min():.1f} to {rc.max():.1f} pc; Spearman(R_c, distance) = {rho:.2f}")
-    lit = np.median(list(gauss_vs_student.R50_HR23.values()))
-    print(f"  Hunt & Reffert 2023 median r50 of the nine clusters: {lit:.2f} pc")
-    gauss = qq_check.residuals(d, fits["distance_gauss_pooled"], student_t=False)
-    student = qq_check.residuals(d, fits["distance_t_pooled"], student_t=True)
-    groups = {"RUWE<=1.4": d.ruwe <= qq_check.RUWE_CUT, "RUWE>1.4": d.ruwe > qq_check.RUWE_CUT}
-    print(f"  stars: {', '.join(f'{k} {m.sum()}' for k, m in groups.items())}")
-    for name, (zo, zr) in (("Gaussian", gauss), ("Student-t", student)):
-        for g, m in groups.items():
-            ps = []
-            for thr in (2, 3, 4, 5):
-                t_obs = np.mean(np.abs(zo[:, m]) > thr, axis=1)
-                t_rep = np.mean(np.abs(zr[:, m]) > thr, axis=1)
-                ps.append(f"|z|>{thr}: {np.mean(t_rep >= t_obs):.3f}")
-            print(f"  {name:<9s} {g:<10s} p  " + "   ".join(ps))
-
-    print("\n=== Pooling factor lambda_c = r^2 / (1 + r^2), r = sigma_c / tau")
-    for key, p in pooling(fits).items():
-        lam = p.pooling_factor()
-        print(f"  {key:<12s} {lam.min():.3f} to {lam.max():.3f}   "
-              + ", ".join(f"{d.names[j]} {lam[j]:.2f}" for j in d.order))
-
-
+# --------------------------------------------------------------------------------------------- main
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--refit", action="store_true", help="sample all models again instead of using the caches")
-    args = parser.parse_args()
-
     style.apply()
     OUT.mkdir(exist_ok=True)
-    d = load_data()
-    fits = fit_all(d, refit=args.refit)
-    met = pc.fits(d, refit=args.refit)
-    z_obs = pc.standardized(d.mh, d)[0]
-    checks = {key: pc.check(d, f, z_obs) for key, f in met.items()}
-
-    z, lz_p, lz_u = rv_figure()
-    metallicity_figure(d, checks)
-    gauss_vs_student.depths_column(d, fits, (COLUMN, 5.4), OUT / "distance_depths.pdf")
-    pooling_figures.pooling_comparison(d, pooling(fits), (COLUMN, 4.6), OUT / "pooling.pdf", compact=True)
-    report_numbers(d, fits, met, checks, z, lz_p, lz_u)
-    print(f"\nFigures written to {OUT}")
+    rv_figure()
+    metallicity_figure()
+    depths_figure()
+    d, pools = pooling_figures.load()
+    pooling_figures.pooling_comparison(d, pools, (COLUMN, 4.6), OUT / "pooling.pdf", compact=True)
+    print(f"Figures written to {OUT}")
 
 
 if __name__ == "__main__":
