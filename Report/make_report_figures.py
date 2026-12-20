@@ -58,20 +58,17 @@ def kass_raftery(ax, top):
 
 def rv_figure(path="radial_velocity/results_rv/bayes_factor_rv.json"):
     """Top: ln B pooled vs unpooled against the hyperprior width. Bottom: the two log evidences; the gold gap
-    between them is ln B. Error bars: 1-sigma numerical uncertainties reported by dynesty."""
+    between them is ln B."""
     z = load(path)
     lz_p = np.array([z[f"pooled w={w:g}"][0] for w in WIDTHS])
     lz_u = np.array([z[f"unpooled w={w:g}"][0] for w in WIDTHS])
-    e_p = np.array([z[f"pooled w={w:g}"][1] for w in WIDTHS])
-    e_u = np.array([z[f"unpooled w={w:g}"][1] for w in WIDTHS])
-    lnb, err = lz_p - lz_u, np.hypot(e_p, e_u)
+    lnb = lz_p - lz_u
 
     fig, (top_ax, bottom) = plt.subplots(2, 1, figsize=(COLUMN, 6.6))
     top = max(lnb) + 3
     kass_raftery(top_ax, top)
     top_ax.axhline(0, color=style.INK, lw=0.9)
     top_ax.plot(WIDTHS, lnb, "o-", color=style.MODEL_COLOURS["rv"], ms=7, lw=2, zorder=3)
-    top_ax.errorbar(WIDTHS, lnb, yerr=err, fmt="none", ecolor=style.INK, elinewidth=1.2, capsize=4, zorder=4)
     for w, b in zip(WIDTHS, lnb):
         top_ax.annotate(f"{b:+.1f}", (w, b), xytext=(0, 10), textcoords="offset points", ha="center", fontsize=10,
                         color=style.INK)
@@ -79,8 +76,6 @@ def rv_figure(path="radial_velocity/results_rv/bayes_factor_rv.json"):
     top_ax.set_title("Pooled vs unpooled (same $w$)", fontsize=12)
     top_ax.set_ylim(-3.0, top)
 
-    for lz, e in ((lz_p, e_p), (lz_u, e_u)):
-        bottom.errorbar(WIDTHS, lz, yerr=e, fmt="none", ecolor=style.INK, elinewidth=1.2, capsize=4, zorder=4)
     k5, k20 = WIDTHS.index(5.0), WIDTHS.index(20.0)
     per_doubling = lambda lz: (lz[k20] - lz[k5]) / np.log2(20 / 5)      # noqa: E731
     bottom.fill_between(WIDTHS, lz_u, lz_p, color=style.GOLD, alpha=0.35, lw=0, zorder=1, label=r"gap $= \ln B$")
@@ -93,7 +88,7 @@ def rv_figure(path="radial_velocity/results_rv/bayes_factor_rv.json"):
         bottom.annotate("", xy=(w, lz_u[k]), xytext=(w, lz_p[k]),
                         arrowprops=dict(arrowstyle="<->", color=style.INK, lw=1.1, shrinkA=0, shrinkB=0))
         bottom.text(w * (1.07 if k == 0 else 0.93), (lz_p[k] + lz_u[k]) / 2,
-                    f"ln B = {lz_p[k] - lz_u[k]:+.1f} ± {err[k]:.1f}", ha="left" if k == 0 else "right",
+                    f"ln B = {lz_p[k] - lz_u[k]:+.1f}", ha="left" if k == 0 else "right",
                     va="center", fontsize=10, color=style.INK)
     bottom.set_ylim(min(lz_u) - 17.0, max(lz_p) + 3)   # room below the curves for the legend
     bottom.grid(axis="y", color=style.HAIR, lw=0.7)
