@@ -1,14 +1,14 @@
 """Figures of the written report (BSTAT group report), in the report's format.
 
 The analysis is done in the model notebooks (section "Additional Analysis" at the end of each); their last cell
-writes the results plotted here to the model folder's results/. This script only plots, as vector PDFs drawn at
+writes the results plotted here to the model folder's results_*/ folder. This script only plots, as vector PDFs drawn at
 about 1.5x their printed width and scaled down in LaTeX, so 11 pt plot text prints at about 7.5 pt. Every number
 quoted in the report (Table I, Bayes factors, p-values, pooling weights) is printed by the notebooks.
 
-    figures/rv_bayes_factor.pdf    first_hierarchical_model/radial_velocity/results/bayes_factor_rv.json
-    figures/metallicity_ppc.pdf    Metallicity Model/results/ppc.npz
-    figures/distance_depths.pdf    distance_model/results/depths.npz
-    figures/pooling.pdf            the three results/pooling.npz (via Presentation/pooling_figures.py)
+    figures/rv_bayes_factor.pdf    radial_velocity/results_rv/bayes_factor_rv.json
+    figures/metallicity_ppc.pdf    Metallicity Model/results_mh/ppc.npz
+    figures/distance_depths.pdf    distance_model/results_dist/depths.npz
+    figures/pooling.pdf            the three results_*/pooling.npz (via Presentation/pooling_figures.py)
 
     python Report/make_report_figures.py
 """
@@ -56,7 +56,7 @@ def kass_raftery(ax, top):
             color=style.GREY)
 
 
-def rv_figure(path="first_hierarchical_model/radial_velocity/results/bayes_factor_rv.json"):
+def rv_figure(path="radial_velocity/results_rv/bayes_factor_rv.json"):
     """Top: ln B pooled vs unpooled against the hyperprior width. Bottom: the two log evidences; the gold gap
     between them is ln B. Error bars: 1-sigma numerical uncertainties reported by dynesty."""
     z = load(path)
@@ -187,7 +187,7 @@ def chi2_panel(ax, names, order, ppc, x_lim):
               loc="lower right", fontsize=9)
 
 
-def metallicity_figure(path="Metallicity Model/results/ppc.npz"):
+def metallicity_figure(path="Metallicity Model/results_mh/ppc.npz"):
     ppc = load(path)
     names, order = [str(x) for x in ppc["names"]], ppc["order"]
     ratios = np.concatenate([np.ravel(ppc[f"{k}/{t}"].sum(1) / ppc[f"{k}/nstars"].sum()) for k in MET_MODELS
@@ -204,7 +204,7 @@ def metallicity_figure(path="Metallicity Model/results/ppc.npz"):
 
 
 # --------------------------------------------------------------------------------------------- distance
-def depths_figure(path="distance_model/results/depths.npz"):
+def depths_figure(path="distance_model/results_dist/depths.npz"):
     """One row per cluster (nearest at the top): posterior median and 95% interval of the depth R_c of both pooled
     models, their population medians with 95% band, and the median r50 of Hunt & Reffert (2023)."""
     z = load(path)

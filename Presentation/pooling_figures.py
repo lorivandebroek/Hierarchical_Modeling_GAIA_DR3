@@ -3,14 +3,14 @@
     figures/pooling_at_a_glance.png       unpooled vs pooled estimate per cluster, one panel per (Gaussian) model
     figures/pooling_comparison.png        all models in one view: where each cluster sits between "data decide"
                                           and "population decides", and hence how strongly it is pooled
-    figures/pooling_comparison_slide.png  the same at the size it takes on the slide
+    figures/pooling_comparison_slim.png  the same at the size it takes on the slide
 
 The models are fitted in their notebooks; this script only plots. It reads the pooling summaries that the last
 cell of each notebook writes (section "Additional Analysis"):
 
-    distance_model/results/pooling.npz                           Distance Model, Gaussian and Student-t
-    first_hierarchical_model/radial_velocity/results/pooling.npz  Radial Velocity Model
-    Metallicity Model/results/pooling.npz                        Metallicity Model
+    distance_model/results_dist/pooling.npz                           Distance Model, Gaussian and Student-t
+    radial_velocity/results_rv/pooling.npz  Radial Velocity Model
+    Metallicity Model/results_mh/pooling.npz                        Metallicity Model
 
     python Presentation/pooling_figures.py
 """
@@ -31,10 +31,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 OUT = HERE / "figures"
 SOURCES = {   # pooling summary key -> (file, entry in the file)
-    "distance": ("distance_model/results/pooling.npz", "gauss"),
-    "distance_t": ("distance_model/results/pooling.npz", "t"),
-    "rv": ("first_hierarchical_model/radial_velocity/results/pooling.npz", "main"),
-    "metallicity": ("Metallicity Model/results/pooling.npz", "main"),
+    "distance": ("distance_model/results_dist/pooling.npz", "gauss"),
+    "distance_t": ("distance_model/results_dist/pooling.npz", "t"),
+    "rv": ("radial_velocity/results_rv/pooling.npz", "main"),
+    "metallicity": ("Metallicity Model/results_mh/pooling.npz", "main"),
 }
 FROM_SCALE = {"log10": lambda x: 10**x, "ln": np.exp, "identity": lambda x: x}
 
@@ -81,7 +81,7 @@ class Pooling:
 
 
 def load():
-    """The clusters and the pooling summary of every model, from the notebooks' results/ files."""
+    """The clusters and the pooling summary of every model, from the notebooks' results_* folders."""
     pools, clusters = {}, None
     for key, (path, entry) in SOURCES.items():
         if not (REPO / path).exists():
@@ -265,7 +265,7 @@ def main():
     d, pools = load()
     pooling_at_a_glance(d, pools)
     pooling_comparison(d, pools)
-    pooling_comparison(d, pools, figsize=(7.7, 4.45), path=OUT / "pooling_comparison_slide.png")
+    pooling_comparison(d, pools, figsize=(7.7, 4.45), path=OUT / "pooling_comparison_slim.png")
     report(d, pools)
     print(f"\nFigures written to {OUT}")
 

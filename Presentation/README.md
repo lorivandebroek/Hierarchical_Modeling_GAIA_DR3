@@ -7,10 +7,10 @@ analysis, including every single-model figure shown on the slides, is in the mod
 | Notebook | Slide content |
 | --- | --- |
 | `distance_model/distance_model.ipynb` | Depths vs Hunt & Reffert (2023), QQ check by RUWE, parallax fits, Gaussian vs Student-t |
-| `first_hierarchical_model/radial_velocity/model_comparasion.ipynb` | Degree of pooling, Bayes factor against the hyperprior width, log evidences |
+| `radial_velocity/model_comparasion.ipynb` | Degree of pooling, Bayes factor against the hyperprior width, log evidences |
 | `Metallicity Model/metallicity_model.ipynb` | Four likelihoods, residuals and χ² posterior predictive check, per-cluster residuals |
 
-The last cell of each of these sections saves the model's pooling summary to `results/pooling.npz` in the model
+The last cell of each of these sections saves the model's pooling summary to `results_*/pooling.npz` in the model
 folder. This folder only reads those files and plots; it fits no models.
 
 ## Run
@@ -18,7 +18,7 @@ folder. This folder only reads those files and plots; it fits no models.
 ```bash
 conda env create -f environment.yml        # from the repository root, once
 conda activate hierarchical-modeling-gaia-dr3
-# run the "Additional Analysis" section of the three notebooks first (writes results/pooling.npz)
+# run the "Additional Analysis" section of the three notebooks first (writes results_*/pooling.npz)
 python Presentation/pooling_figures.py
 ```
 
