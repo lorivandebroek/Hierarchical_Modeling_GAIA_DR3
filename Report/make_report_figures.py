@@ -8,6 +8,7 @@ quoted in the report (Table I, Bayes factors, p-values, pooling weights) is prin
     figures/rv_bayes_factor.pdf    radial_velocity/results_rv/bayes_factor_rv.json
     figures/metallicity_ppc.pdf    Metallicity Model/results_mh/ppc.npz
     figures/distance_depths.pdf    distance_model/results_dist/depths.npz
+    figures/pooling_at_a_glance.pdf  the three results_*/pooling.npz (report version of the presentation figure)
     figures/pooling.pdf            the three results_*/pooling.npz (via Presentation/pooling_figures.py)
 
     python Report/make_report_figures.py
@@ -205,7 +206,7 @@ def depths_figure(path="distance_model/results_dist/depths.npz"):
     z = load(path)
     d = pooling_figures.Clusters([str(x) for x in z["names"]], z["nstars"], z["distance"])
     models = [("gauss", "Gaussian", style.DECK_RED), ("t", "Student-t", style.DECK_GREEN)]
-    fig, ax = plt.subplots(figsize=(COLUMN, 5.4))
+    fig, ax = plt.subplots(figsize=(COLUMN, 4.4))
     y = np.arange(d.n)[::-1]
     for k, (key, label, colour) in enumerate(models):
         lo, med, hi = z[f"{key}/R_pct"][:, d.order]
@@ -222,7 +223,7 @@ def depths_figure(path="distance_model/results_dist/depths.npz"):
     style.plain_log_axis(ax.xaxis)
     ax.set_xlim(1.2, 60)
     ax.set_ylim(-0.6, d.n + 0.25)
-    ax.set_yticks(y, [d.label(j).replace("  ·  ", " · ") for j in d.order], fontsize=10.5)
+    ax.set_yticks(y, [d.names[j].replace("_", " ") for j in d.order], fontsize=10.5)   # nearest at the top
     ax.tick_params(axis="y", length=0)
     ax.set_xlabel(r"Line-of-sight depth  $R_c$  [pc]")
     ax.grid(axis="x", color=style.HAIR, lw=0.7)
@@ -230,10 +231,42 @@ def depths_figure(path="distance_model/results_dist/depths.npz"):
     handles, labels = ax.get_legend_handles_labels()
     bands = tuple(Patch(color=colour, alpha=0.25, lw=0) for _, _, colour in models)
     ax.legend(handles[1:] + handles[:1] + [bands], labels[1:] + labels[:1] + ["Population median, 95% band"],
-              loc="lower center", bbox_to_anchor=(0.5, 1.06), ncol=2, fontsize=10,
+              loc="lower center", bbox_to_anchor=(0.5, 0.99), ncol=2, fontsize=10,
               handler_map={tuple: HandlerTuple(ndivide=None, pad=0.2)})
     fig.tight_layout()
     fig.savefig(OUT / "distance_depths.pdf")
+    plt.close(fig)
+
+
+# --------------------------------------------------------------------------------------------- pooling
+def pooling_at_a_glance_figure(d, pools):
+    """Report version of Presentation/pooling_at_a_glance.png, for the full page width: cluster names without
+    distances (nearest at the top), larger text and panels closer together."""
+    panels = [
+        ("distance", "Line-of-sight depth  $R_c$  [pc]", True, (3, 60)),
+        ("rv", r"Velocity dispersion  $\sigma_v$  [km/s]", True, (1, 9)),
+        ("metallicity", "Mean metallicity  [M/H]  [dex]", False, None),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(PAGE, 3.9), sharey=True)
+    for ax, (key, xlabel, log, xlim) in zip(axes, panels):
+        pooling_figures.forest(ax, pools[key], d, log)
+        ax.set_title(style.MODEL_NAMES[key], fontsize=15)
+        ax.set_xlabel(xlabel, fontsize=13)
+        ax.tick_params(axis="x", labelsize=12)
+        if xlim:
+            ax.set_xlim(*xlim)
+    axes[0].set_yticks(np.arange(d.n)[::-1], [d.names[j].replace("_", " ") for j in d.order], fontsize=12.5)
+    handles = [
+        Line2D([], [], marker="o", ls="-", color=style.GREY, mfc="white", mew=1.5, ms=7, lw=1.6),
+        Line2D([], [], marker="o", ls="-", color=style.BLUE, ms=7, lw=1.8),
+        Line2D([], [], color=style.GOLD_DARK, ls="--", lw=1.8),
+        Patch(color=style.GOLD, alpha=0.25),
+    ]
+    fig.legend(handles, ["Unpooled (each cluster alone)", "Pooled (hierarchical)", "Population median",
+                         "Population 68% range"], loc="lower center", ncol=4, fontsize=12.5,
+               bbox_to_anchor=(0.5, -0.01), columnspacing=2.0)
+    fig.tight_layout(rect=(0, 0.08, 1, 1), w_pad=1.0)
+    fig.savefig(OUT / "pooling_at_a_glance.pdf")
     plt.close(fig)
 
 
@@ -245,6 +278,7 @@ def main():
     metallicity_figure()
     depths_figure()
     d, pools = pooling_figures.load()
+    pooling_at_a_glance_figure(d, pools)
     pooling_figures.pooling_comparison(d, pools, (COLUMN, 4.6), OUT / "pooling.pdf", compact=True)
     print(f"Figures written to {OUT}")
 
