@@ -212,7 +212,7 @@ def pooling_comparison(d, pools, figsize=(11.5, 4.9), path=None, compact=False):
     ax.set_xscale("log")
     ax.set_xlim(x_lo, x_hi)
     style.plain_log_axis(ax.xaxis, subs=(1.0,))
-    ax.set_xlabel(r"Own uncertainty / spread between clusters   $\sigma_c / \tau$" if compact else
+    ax.set_xlabel(r"Own uncertainty / spread between clusters   $\sigma_j / \tau$" if compact else   # report notation
                   r"Cluster's own uncertainty relative to the spread between clusters   $\sigma_c / \tau$")
     for side in ("left", "top", "right"):
         ax.spines[side].set_visible(False)

@@ -103,7 +103,7 @@ def rv_figure(path="radial_velocity/results_rv/bayes_factor_rv.json"):
         style.plain_log_axis(ax.xaxis)
         ax.set_xticks(WIDTHS, [f"{w:g}" for w in WIDTHS])
         ax.set_xlim(0.8, 25)
-        ax.set_xlabel(r"Width $w$ of the hyperprior  $\mu \sim N(0, w)$")
+        ax.set_xlabel(r"Width $w$ of the hyperprior  $\mu \sim N(0, w^2)$")
     fig.tight_layout(w_pad=3.0)
     fig.savefig(OUT / "rv_bayes_factor.pdf")
     plt.close(fig)
@@ -225,7 +225,7 @@ def depths_figure(path="distance_model/results_dist/depths.npz"):
     ax.set_ylim(-0.6, d.n + 0.25)
     ax.set_yticks(y, [d.names[j].replace("_", " ") for j in d.order], fontsize=10.5)   # nearest at the top
     ax.tick_params(axis="y", length=0)
-    ax.set_xlabel(r"Line-of-sight depth  $R_c$  [pc]")
+    ax.set_xlabel(r"Line-of-sight depth  $R_j$  [pc]")
     ax.grid(axis="x", color=style.HAIR, lw=0.7)
     ax.set_axisbelow(True)
     handles, labels = ax.get_legend_handles_labels()
@@ -243,7 +243,7 @@ def pooling_at_a_glance_figure(d, pools):
     """Report version of Presentation/pooling_at_a_glance.png, for the full page width: cluster names without
     distances (nearest at the top), larger text and panels closer together."""
     panels = [
-        ("distance", "Line-of-sight depth  $R_c$  [pc]", True, (3, 60)),
+        ("distance", "Line-of-sight depth  $R_j$  [pc]", True, (3, 60)),
         ("rv", r"Velocity dispersion  $\sigma_v$  [km/s]", True, (1, 9)),
         ("metallicity", "Mean metallicity  [M/H]  [dex]", False, None),
     ]
