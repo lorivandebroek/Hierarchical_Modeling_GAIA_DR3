@@ -20,11 +20,15 @@ dependencies:
   - pandas
   - scipy
   - zeus-mcmc
+  # Nested sampling for the Bayes-factor analysis (radial_velocity/model_comparasion.ipynb).
+  - dynesty
 
   # Gaia DR3 parallax zero-point correction (pip-only, used in data_prep/csv_converter.py).
   - pip
   - pip:
       - gaiadr3-zeropoint==0.1.0
+      # Imports models defined in other notebooks (radial_velocity/model_comparasion.ipynb).
+      - ipynb
 
   # Notebook execution.
   - ipykernel
