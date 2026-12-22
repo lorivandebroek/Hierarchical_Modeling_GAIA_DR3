@@ -12,6 +12,5 @@ Bayesian Hierarchical Modeling of Stellar Clusters using GAIA's DR3 data set.
 | `Presentation/` | Figures combining the three models (pooling), for the presentation |
 | `Report/` | The figures of the written report, in the report's format |
 
-All analysis is in the model notebooks. Each ends with a section *Additional Analysis (from the presentation and
-report)* that also saves the results needed by `Presentation/` and `Report/` to the model folder's results folder (`results_dist/`, `results_rv/`, `results_mh/`);
-those two folders only plot.
+All analysis is in the model notebooks. The repo's notebooks include pipelines for Gaia DR3 data preparation, distance modeling, radial-velocity modeling, metallicity modeling, and scripts for combining model results for figures and reports.
+
